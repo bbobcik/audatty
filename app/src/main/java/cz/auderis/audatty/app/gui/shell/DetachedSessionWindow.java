@@ -20,6 +20,7 @@ public final class DetachedSessionWindow extends JFrame {
     private final transient WindowPlacementSupport placement;
     private final transient Dimension initialSize;
     private final JMenu sessionMenu = new JMenu("Session");
+    private final transient java.util.List<Action> windowActions;
 
     public DetachedSessionWindow(JFrame owner, SessionTerminalView view, Action returnToMain, Action closeSession) {
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
@@ -30,8 +31,7 @@ public final class DetachedSessionWindow extends JFrame {
         placement = new WindowPlacementSupport(this);
         var menuBar = new JMenuBar();
         sessionMenu.setMnemonic(java.awt.event.KeyEvent.VK_S);
-        sessionMenu.add(new JMenuItem(returnToMain));
-        sessionMenu.add(new JMenuItem(closeSession));
+        windowActions = java.util.List.of(returnToMain, closeSession);
         menuBar.add(sessionMenu);
         setJMenuBar(menuBar);
         addWindowListener(new WindowAdapter() {
@@ -44,6 +44,9 @@ public final class DetachedSessionWindow extends JFrame {
     public void mount(SessionTerminalView view) {
         setContentPane(view);
     }
+
+    /** Adds the commands that return or close this window. */
+    public void addWindowActions() { windowActions.forEach(this::addSessionAction); }
 
     public void addSessionAction(Action action) {
         sessionMenu.add(new JMenuItem(action));
@@ -65,7 +68,7 @@ public final class DetachedSessionWindow extends JFrame {
         refreshOnMenuOpen(refresh);
     }
 
-    private void refreshOnMenuOpen(Runnable refresh) {
+    public void refreshOnMenuOpen(Runnable refresh) {
         sessionMenu.addMenuListener(new javax.swing.event.MenuListener() {
             @Override public void menuSelected(javax.swing.event.MenuEvent event) { refresh.run(); }
             @Override public void menuDeselected(javax.swing.event.MenuEvent event) { }

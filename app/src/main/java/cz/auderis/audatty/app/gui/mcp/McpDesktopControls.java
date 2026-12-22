@@ -61,7 +61,7 @@ public final class McpDesktopControls {
                         : new Object[]{"Generate Permanent Token", "Enter Temporary Token", "Close"}
                     : new Object[]{"Rotate Token", "Revoke Token", "Close"};
             int choice = ResizableOptionPane.showOptionDialog(frame, details + "\nPermanent token: " + credential,
-                    "MCP Status", JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE,
+                    "AI Access Status", JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE,
                     null, choices, choices[choices.length - 1]);
             if (choice == 0) {
                 if (credential == McpRuntime.PermanentTokenState.ABSENT
@@ -77,14 +77,14 @@ public final class McpDesktopControls {
                 changePermanentMcpToken(frame, false);
             }
         } else {
-            ResizableOptionPane.showMessageDialog(frame, details, "MCP Status", JOptionPane.INFORMATION_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, details, "AI Access Status", JOptionPane.INFORMATION_MESSAGE);
         }
         updateStatus.accept(mcpRuntime.status());
     }
 
     private static boolean confirmMcpTokenChange(JFrame frame, String action, String message) {
         Object[] choices = {action, "Cancel"};
-        return ResizableOptionPane.showOptionDialog(frame, message, "MCP Status", JOptionPane.DEFAULT_OPTION,
+        return ResizableOptionPane.showOptionDialog(frame, message, "AI Access Status", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.WARNING_MESSAGE, null, choices, choices[1]) == 0;
     }
 
@@ -113,7 +113,7 @@ public final class McpDesktopControls {
                             PermanentMcpTokenDialog.show(frame, token, settings.get().accessTokenHttpHeader(),
                                     status.message());
                         } else if (message != null) {
-                            ResizableOptionPane.showMessageDialog(frame, message, "MCP Status", JOptionPane.WARNING_MESSAGE);
+                            ResizableOptionPane.showMessageDialog(frame, message, "AI Access Status", JOptionPane.WARNING_MESSAGE);
                         }
                     } finally {
                         if (token != null) Arrays.fill(token, '\0');
@@ -144,7 +144,7 @@ public final class McpDesktopControls {
                         var status = mcpRuntime.status();
                         updateStatus.accept(status);
                         if (status.state() != cz.auderis.audatty.mcp.api.McpRuntimeState.RUNNING) {
-                            ResizableOptionPane.showMessageDialog(frame, status.message(), "MCP Status", JOptionPane.WARNING_MESSAGE);
+                            ResizableOptionPane.showMessageDialog(frame, status.message(), "AI Access Status", JOptionPane.WARNING_MESSAGE);
                         }
                     }
                 });

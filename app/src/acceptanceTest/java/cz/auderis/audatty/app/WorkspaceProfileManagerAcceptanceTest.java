@@ -30,7 +30,7 @@ class WorkspaceProfileManagerAcceptanceTest {
             store.replace(null, profile);
             store.markOpened(profile.id());
 
-            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Manage Workspace Profiles…").doClick(0));
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Manage Workspaces…").doClick(0));
             app.answer(app.dialog("Workspace Profiles"), "Rename…");
             var editor = app.dialog("Rename Workspace");
             edt(() -> children(editor).filter(JTextField.class::isInstance).map(JTextField.class::cast)
@@ -40,7 +40,7 @@ class WorkspaceProfileManagerAcceptanceTest {
             assertThat(store.read().profiles()).containsExactly(profile.renamed("Production"));
             assertThat(store.read().recent()).containsExactly(profile.id());
 
-            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Manage Workspace Profiles…").doClick(0));
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Manage Workspaces…").doClick(0));
             app.answer(app.dialog("Workspace Profiles"), "Delete…");
             app.answer(app.dialog("Delete Workspace"), "Delete Workspace");
             await(() -> java.util.Arrays.stream(app.frame.getOwnedWindows()).noneMatch(java.awt.Window::isShowing));

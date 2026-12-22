@@ -13,11 +13,11 @@ work.
 
 ## Current Behavior
 
-- **Session → Notify me** and the session toolbar bell request one background alert.
+- **Session → Notify Me** and the session toolbar bell request one background alert.
   The watch can respond to OSC 99 notifications or renewed output after a quiet interval.
   **Notifications** in connection, group, and tag configuration overrides the defaults in **Audatty → Settings → Notifications**.
   **Session → Session Settings → Notifications** changes the resolved policy for the selected live session.
-- **Tools → Diagnostics → Tunnel Overview…** lists live SSH forwards with connected clients and directional payload totals.
+- **Tools → Tunnel Overview…** lists live SSH forwards with connected clients and directional payload totals.
   Use the overview to enable or disable a forward or go to its owning session.
 - On a verified connection, **Session → Session Settings → Desktop Sudo** stages the optional sudo companion for review.
   A pending request opens that category when you open Session Settings for its marked session.
@@ -38,11 +38,11 @@ work.
 - Groups can be created, edited, duplicated, moved, and deleted.
 - Authentication and terminal visual settings can be inherited through the group hierarchy.
 - Password authentication uses transient sensitive-entry dialogs with a show toggle.
-- In `Session > Shell and Input > Input Sequences`, choose `Send One-Off Sensitive Text…` to send a value for the current attempt.
+- In `Session > Input Sequences`, choose `Send One-Off Sensitive Text…` to send a value for the current attempt.
   Choose a purpose and explicitly remember a value to recall it on that connection for up to 15 minutes.
   Choose `Send Remembered Value` to release it, `Forget` to remove it, or `Lock all` to clear the cache.
   Audatty saves only the entry labels, and the remote application can still echo a sent value.
-- Use `Tools > SSH Trust and Credentials > Credential Migration` to review legacy plaintext settings before replacing them.
+- Use `Tools > Credential Migration` to review legacy plaintext settings before replacing them.
 - Saved servers can configure explicit shell anti-idle sequences; this is separate from SSH keepalive and is disabled by
   default.
 - Saved servers can configure SSH protocol keepalive independently from shell anti-idle.
@@ -52,7 +52,7 @@ work.
 - Saved servers can define local, remote, and dynamic SSH port-forwarding rules that start with the session.
 - `Tools > Named Tunnels` starts an enabled profile rule in its own SSH connection and shows when the tunnel is ready or stops.
 - Select a ready local tunnel to review an HTTP or HTTPS endpoint before opening it in the browser.
-- `Tools > SSH Trust and Credentials > SSH Host Pins` shows the endpoints and fingerprints saved in the active profile.
+- `Tools > SSH Host Pins` shows the endpoints and fingerprints saved in the active profile.
 - Open SFTP from a connected session to browse its files on the left and either the local computer or another connected session on the right.
   The session's SFTP button shows when the workspace is active and switches it between a translucent terminal overlay and the separate window.
   Use the session menu or Ctrl+Shift+S when the toolbar is hidden.
@@ -91,10 +91,10 @@ work.
   If it takes more than 15 seconds, Retry keeps waiting for the same cleanup.
   Closing an SFTP dialog with pending jobs asks for confirmation and then cancels the remaining work and cleans up unfinished file stages.
 - Active session close asks for confirmation when the session can still disconnect.
-- `Session > Shell and Input > Command Editor` opens a local modeless editor that shows its target session above the draft.
+- `Session > Command Editor` opens a local modeless editor that shows its target session above the draft.
   Editor sends skip paste review because you submit the text explicitly from the editor.
   `Send + Enter` sends Enter after the text and any bracketed-paste closing marker.
-- `Session > Shell and Input > Input Sequences` manages persisted manual snippets and replays them to the target displayed in the dialog using the paste policy.
+- `Session > Input Sequences` manages persisted manual snippets and replays them to the target displayed in the dialog using the paste policy.
 - In the main workspace or a detached session window, tap **Esc** twice to focus the visible terminal, or tap **Shift** twice to open **Omni-command**.
 - With the terminal focused, tap **Esc** twice to clear its selection.
 - Use **Session → Selection → Clear** or **Select previous** to clear or restore the last selection in that terminal.
@@ -106,13 +106,13 @@ work.
 - For a snippet, **Enter** sends the stored text and **Shift+Enter** also sends a terminal Enter.
   In either dialog, choose `Use Selected Session` after switching sessions or reconnecting to change the target.
 - Use `Alt` with mouse selection for a rectangle or `Ctrl+Shift` with the arrow keys to extend a keyboard selection.
-- `Session > Find and Capture > Capture Terminal` previews the selection, viewport or bounded scrollback before copying or exporting it as plain text or HTML.
-- `Session > Find and Capture > Command History` can locate command and output ranges when the remote shell explicitly emits OSC 133 markers.
-- In `Session > Shell and Input > Target Server Snippets…`, choose `Enable AudaTTY Shell Integration` to add the integration to the current Bash 5.1+, Zsh, or fish shell while keeping its prompt.
+- `Session > Capture Terminal` previews the selection, viewport or bounded scrollback before copying or exporting it as plain text or HTML.
+- `Session > Command History` can locate command and output ranges when the remote shell explicitly emits OSC 133 markers.
+- In `Session > Shell > Target Server Snippets…`, choose `Enable AudaTTY Shell Integration` to add the integration to the current Bash 5.1+, Zsh, or fish shell while keeping its prompt.
 - Review and send the snippet in Command Editor, then change directories or run a command to see the results in `Session Inspector` and `Command History`.
 - `Review Terminal Directory` in SFTP can use a fresh directory report whose hostname matches the SSH target.
   See [shell integration](doc/tty/terminal-emulation.md#shell-integration) for marker ordering and retained-history limits.
-  `Session > Find and Capture > Find Across Sessions` searches recent retained lines and session names and opens the matching location.
+  `Session > Find Across Sessions` searches recent retained lines and session names and opens the matching location.
   Missing markers or terminal changes can leave a range unavailable, in which case use manual selection.
 - `Session > Session Inspector` opens a live inspector showing the connection and shell observations with their source and time.
   Review a recent shell-reported directory before opening SFTP there, or open SFTP with manual navigation.
@@ -121,7 +121,7 @@ work.
   Choose the canary, review the command and target order, and run the canary.
   A verified result allows you to approve the remaining profiles, which run one at a time.
   A failed or uncertain result, a changed profile or pin, or cancellation stops the run and leaves later profiles unstarted.
-- `Tools > Diagnostics > Export Incident Evidence` previews evidence selected from the active session and saves it as a local text file.
+- `Tools > Export Incident Evidence` previews evidence selected from the active session and saves it as a local text file.
   Review the automatic redactions and use `Redact Selection` to remove any remaining private information before saving.
   Terminal excerpts are unavailable after reconnecting or sending sensitive text because the terminal can retain earlier output.
 - `View > Presentation Mode` opens an inert larger-text mirror of the selected active session.
@@ -131,7 +131,7 @@ work.
 - Bracketed paste is honored when the remote application enables it.
 - Truecolor SGR and xterm SGR mouse reporting are supported for mouse-aware TUI applications.
 - Xterm-style modified function/editing keys and application keypad mode are supported.
-- `Session > Shell and Input > Send Special Keys To Server` toggles cursor, navigation, and function key routing.
+- `Session > Shell > Send Special Keys To Server` toggles cursor, navigation, and function key routing.
 - Terminal semantic snapshots track advisory shell state, current directory, terminal modes, selected status, local
   actions, and redacted diagnostics.
 - OSC 52 clipboard requests require explicit local approval and are logged without clipboard payloads.
@@ -169,9 +169,9 @@ Run `.\gradlew.bat :app:windowsAppImageSmoke` to verify the packaged launcher wi
 Add built-in media to `app/src/main/resources/cz/auderis/audatty/app/media/` so the application JAR carries it into both distributions.
 When starting Audatty, pass `--open server:SOURCE:PROFILE` or `--open audatty://connection/v1/server:SOURCE:PROFILE` to review a saved connection.
 Pass `--workspace "NAME"` to review the saved connections in a named workspace.
-Use **View → Workspaces → Save Workspace…** to remember open saved connections and optionally include their window arrangement.
-Open a workspace from the startup pane or **View → Workspaces → Open Workspace…** to review its connections individually.
-Use **Manage Workspace Profiles…** in the same menu to rename or delete profiles.
+Use **Audatty → Save Workspace…** to remember open saved connections and optionally include their window arrangement.
+Open a workspace from the startup pane or **Audatty → Open Workspace…** to review its connections individually.
+Use **Manage Workspaces…** in the same menu to rename or delete profiles.
 The build verifies dependency checksums in `gradle/verification-metadata.xml`; verify new checksums against the configured repository before committing a dependency update.
 To check a Corusco release candidate before publication, supply `-PcandidateCoruscoVersion=VERSION -PcandidateCoruscoRepository=URI` to `build :app:swingAcceptanceTest` on a test desktop.
 Record the candidate artifact checksums in the test checkout's verification metadata before running the consumer check.

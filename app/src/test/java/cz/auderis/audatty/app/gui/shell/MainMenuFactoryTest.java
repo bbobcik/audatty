@@ -1,7 +1,5 @@
 package cz.auderis.audatty.app.gui.shell;
 
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.swing.AbstractAction;
 import javax.swing.Action;
@@ -15,18 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class MainMenuFactoryTest {
 
-    /**
-     * Coordinates the should place diagnostic actions under diagnostics submenu helper behavior.
-     */
-    @ParameterizedTest
-    @CsvSource(textBlock = """
-            0, Session Inspector
-            1, Application log
-            2, Live communication
-            3, Tunnel Overview
-            5, Export Incident Evidence
-            """)
-    void shouldExposeTasksUnderStableMenus(int menuIndex, String expectedText) {
+    @org.junit.jupiter.api.Test
+    void shouldExposeTasksUnderStableMenus() {
         // Given
         MainMenuFactory factory = new MainMenuFactory();
 
@@ -56,11 +44,11 @@ class MainMenuFactoryTest {
                 action("Open Workspace"),
                 action("Application Preferences"),
                 action("Focus Connection Tree"),
-                action("Application log"),
-                action("Live communication"),
+                action("Application Log"),
+                action("Live Communication"),
                 action("Export Incident Evidence"),
-                action("MCP Status"),
-                action("Reset AI access"),
+                action("AI Access Status"),
+                action("Reset AI Access"),
                 action("Credential Migration"),
                 action("SSH Host Pins"),
                 action("About Audatty"),
@@ -71,9 +59,9 @@ class MainMenuFactoryTest {
                 action("Hold Shell"),
                 new MainMenuFactory.WorkspaceActions(action("Session Overview"), action("Connections panel"),
                         action("Status bar"), action("Compact Mode"), action("Fit 80 Columns"),
-                        action("Manage Workspace Profiles"), action("Save Workspace As"), action("Session Toolbar"), null,
+                        action("Manage Workspaces"), action("Save Workspace As"), action("Session Toolbar"), null,
                         action("Reset Window Positions")),
-                new MainMenuFactory.SessionActions(action("Notify me"), action("Session Settings"), action("Tunnel Overview")));
+                new MainMenuFactory.SessionActions(action("Notify Me"), action("Session Settings"), action("Tunnel Overview")));
 
         // Then
         assertThat(java.util.stream.IntStream.range(0, menuBar.getMenuCount())
@@ -82,27 +70,32 @@ class MainMenuFactoryTest {
         assertThat(java.util.stream.IntStream.range(0, menuBar.getMenuCount())
                 .mapToObj(index -> menuBar.getMenu(index).getMnemonic()))
                 .containsExactly((int) 'A', (int) 'C', (int) 'S', (int) 'V', (int) 'T', (int) 'H');
-        assertThat(menuBar.getMenu(0).getItem(0).getText()).isEqualTo("Omni-command");
-        var terminal = menuBar.getMenu(2);
-        assertThat(java.util.Arrays.stream(terminal.getMenuComponents()).filter(javax.swing.JMenuItem.class::isInstance)
-                .map(javax.swing.JMenuItem.class::cast).map(javax.swing.JMenuItem::getText))
-                .contains("Reconnect", "Copy", "Selection", "Find and Capture", "Shell and Input", "Notify me", "Session Settings")
-                .doesNotContain("Session Inspector")
-                .noneMatch(text -> text.contains("Sudo") || text.contains("Notification Settings"));
-        var connections = menuBar.getMenu(1);
-        assertThat(connections.getItem(0).getText()).isEqualTo("Open Session");
-        assertThat(connections.getItem(1).getText()).isEqualTo("New Connection");
-        assertThat(connections.getItem(2).getText()).isEqualTo("Find Saved Connections");
-        assertThat(connections.getItem(5)).isInstanceOf(JMenu.class);
-        assertThat(menuBar.getMenu(3).getItem(0).getText()).isEqualTo("Session Overview");
-        assertThat(menuBar.getMenu(3).getItem(1).getText()).isEqualTo("Compact Mode");
-        var tools = menuBar.getMenu(4);
-        assertThat(tools.getItemCount()).isEqualTo(5);
-        assertThat(((JMenu) tools.getItem(1)).getItem(1).getText()).isEqualTo("Canary Probes");
-        assertThat(((JMenu) tools.getItem(2)).getItem(menuIndex).getText()).isEqualTo(expectedText);
-        assertThat(((JMenu) tools.getItem(3)).getItem(0).getText()).isEqualTo("SSH Host Pins");
-        assertMnemonics(terminal);
-        assertMnemonics(tools);
+        assertThat(java.util.stream.IntStream.range(0, menuBar.getMenuCount())
+                .mapToObj(index -> outline(menuBar.getMenu(index))).collect(java.util.stream.Collectors.joining("\n")))
+                .isEqualTo("""
+                        Omni-command, Application Preferences | Open Workspace, Save Workspace, Save Workspace As, Manage Workspaces | Exit
+                        New Connection, Open Session, Find Saved Connections | Add Profile, Add Group \
+                        | Edit Profile, Set Profile Environment, Duplicate, Organize[Rename Group, Move to Group, Move Up, Move Down], \
+                        Remove Profile, Remove Group | Tags[Edit Selected Tags, Manage Connection Tags, Tag Relationships, \
+                        Copy Shell Timeout to Tagged Profiles], File Inventory
+                        Reconnect, Disconnect, Separate Window, Close Session | Copy, Paste, Selection[] \
+                        | Find in Terminal, Command History, Capture Terminal, Find Across Sessions \
+                        | Command Editor, Input Sequences, Open SFTP, Shell[Hold Shell, Special Keys, Target Server Snippets] \
+                        | Session Inspector, Notify Me, Session Settings
+                        Session Overview, Focus Connection Tree | Presentation Mode, Presentation Keystrokes[], Compact Mode, Fit 80 Columns \
+                        | Connections panel, Status bar, Session Toolbar | Reset Window Positions
+                        Named Tunnels, Tunnel Overview | Connection Probes, Canary Probes | SSH Host Pins, Credential Migration \
+                        | AI Access Status, Reset AI Access | Live Communication, Export Incident Evidence
+                        Keyboard Shortcuts, Application Log | About Audatty""");
+        for (int index = 0; index < menuBar.getMenuCount(); index++) assertMnemonics(menuBar.getMenu(index));
+    }
+
+    /** Writes the items of a menu, with separators as bars and submenus in brackets. */
+    private static String outline(JMenu menu) {
+        return java.util.Arrays.stream(menu.getMenuComponents())
+                .map(component -> component instanceof JMenu submenu ? submenu.getText() + "[" + outline(submenu) + "]"
+                        : component instanceof javax.swing.JMenuItem item ? item.getText() : "|")
+                .collect(java.util.stream.Collectors.joining(", ")).replace(", |, ", " | ");
     }
 
     private static void assertMnemonics(JMenu menu) {
@@ -115,30 +108,13 @@ class MainMenuFactoryTest {
     }
 
     private static MainWindowActionSet actions() {
-        Action action = action("x");
         return new MainWindowActionSet(
-                action("New Connection"),
-                action,
-                action("Reconnect"),
-                action,
-                action("Copy"),
-                action,
-                action,
-                action,
-                action("Session Inspector"),
-                action,
-                action,
-                action,
-                action,
-                action,
-                action,
-                action,
-                action,
-                action("Open Session"),
-                action,
-                action,
-                action,
-                action);
+                action("New Connection"), action("Disconnect"), action("Reconnect"), action("Close Session"),
+                action("Copy"), action("Paste"), action("Command Editor"), action("Input Sequences"), action("Session Inspector"),
+                action("Special Keys"), action("Presentation Mode"), action("Add Group"), action("Add Profile"),
+                action("Duplicate"), action("Move Up"), action("Move Down"), action("Delete"),
+                action("Open Session"), action("Edit Profile"), action("Open SFTP"), action("Remove Profile"),
+                action("Separate Window"));
     }
 
     private static Action action(String name) {

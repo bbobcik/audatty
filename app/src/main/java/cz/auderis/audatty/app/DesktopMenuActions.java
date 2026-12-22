@@ -159,6 +159,7 @@ final class DesktopMenuActions {
     private Action moveGroupAction;
     private Action removeGroupAction;
     private Action environmentAction;
+    private Action probesAction;
     private MainWindowActionSet actionSet;
     private Action managerVisibilityAction;
     private Action detailedStatusVisibilityAction;
@@ -202,9 +203,9 @@ final class DesktopMenuActions {
         settingsAction = action("Settings…", () -> desktop.showPreferencesDialog(frame));
         final Action focusTreeAction = workspaceAction("Focus Connection Tree", () -> desktop.focusConnectionTree(frame));
         overviewAction = workspaceAction("Session Overview…", () -> desktop.interaction().showSessionOverview(frame));
-        managerVisibilityAction = workspaceToggle("Connection Manager", () -> desktop.chrome().change(prior ->
+        managerVisibilityAction = workspaceToggle("Connections", () -> desktop.chrome().change(prior ->
                 new UiLayoutSettings.ChromeVisibility(!desktop.shellPanel().chromeVisibility().manager(), prior.detailedStatus(), prior.sessionToolbar())));
-        detailedStatusVisibilityAction = workspaceToggle("Detailed Status", () -> desktop.chrome().change(prior ->
+        detailedStatusVisibilityAction = workspaceToggle("Status Bar", () -> desktop.chrome().change(prior ->
                 new UiLayoutSettings.ChromeVisibility(prior.manager(), !desktop.shellPanel().chromeVisibility().detailedStatus(), prior.sessionToolbar())));
         sessionToolbarVisibilityAction = workspaceToggle("Session Toolbar", () -> desktop.chrome().change(prior ->
                 new UiLayoutSettings.ChromeVisibility(prior.manager(), prior.detailedStatus(), !desktop.shellPanel().chromeVisibility().sessionToolbar())));
@@ -240,29 +241,29 @@ final class DesktopMenuActions {
         findProfilesAction.putValue(Action.ACCELERATOR_KEY,
                 javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_P, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
         environmentAction = action("Set Profile Environment…", () -> desktop.chooseEnvironment(frame));
-        final Action probesAction = action("Connection Probes…", () -> desktop.showConnectionProbes(frame));
+        probesAction = action("Connection Probes…", () -> desktop.showConnectionProbes(frame));
         final Action canaryProbesAction = action("Canary Probes…", () -> desktop.showCanaryProbes(frame));
         final Action tunnelAction = action("Named Tunnels…", () -> desktop.showNamedTunnels(frame));
         final Action searchSessionsAction = action("Find Across Sessions…", () -> SessionSearchDialog.show(
                 frame, () -> desktop.sessions().sessions(), session -> desktop.activateSession(session, true)));
         final Action saveWorkspaceAction = action("Save Workspace…", () -> desktop.workspace().saveWorkspace(frame));
         final Action restoreWorkspaceAction = action("Open Workspace…", () -> desktop.workspace().choose(frame, false));
-        final Action manageWorkspaceAction = action("Manage Workspace Profiles…", () -> desktop.workspace().choose(frame, true));
+        final Action manageWorkspaceAction = action("Manage Workspaces…", () -> desktop.workspace().choose(frame, true));
         final Action saveWorkspaceAsAction = action("Save Workspace As…", () -> desktop.workspace().saveWorkspaceAs(frame));
         final Action resetPositions = action("Reset Window Positions", desktop.workspace()::resetWindowPositions);
         resetPositions.putValue(Action.ACCELERATOR_KEY, javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_F12,
                 InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
-        final Action diagnosticsAction = action("Application log", () -> desktop.showDiagnostics(frame));
-        liveCommunicationAction = action("Live communication", () -> desktop.showLiveCommunication(frame));
-        final Action mcpStatusAction = action("MCP Status", () -> desktop.mcpDesktopControls().showMcpStatus(frame));
-        final Action resetAccessAction = action("Reset AI access", () -> desktop.resetMcpAccess(frame));
+        final Action diagnosticsAction = action("Application Log…", () -> desktop.showDiagnostics(frame));
+        liveCommunicationAction = action("Live Communication…", () -> desktop.showLiveCommunication(frame));
+        final Action mcpStatusAction = action("AI Access Status…", () -> desktop.mcpDesktopControls().showMcpStatus(frame));
+        final Action resetAccessAction = action("Reset AI Access", () -> desktop.resetMcpAccess(frame));
         final Action aboutAction = action("About Audatty", () -> ResizableOptionPane.showMessageDialog(
                 frame, AudattyVersion.displayName(), "About", JOptionPane.INFORMATION_MESSAGE));
         final Action exitAction = action("Exit", desktop::requestExit);
         MainWindowKeyBindings.installDefaults(frame, actionSet, settingsAction, focusTreeAction, exitAction);
         MainWindowKeyBindings.bindWorkspaceCommand(frame, "session.overview", KeyEvent.VK_O, overviewAction);
         MainWindowKeyBindings.bindWorkspaceCommand(frame, "workspace.compact", KeyEvent.VK_M, compactModeAction);
-        sessionAttentionAction = action("Notify me", () -> desktop.selectedSession().ifPresent(desktop::toggleSessionAttention));
+        sessionAttentionAction = action("Notify Me", () -> desktop.selectedSession().ifPresent(desktop::toggleSessionAttention));
         sessionSettingsAction = action("Session Settings…",
                 () -> desktop.selectedSession().ifPresent(desktop::showSessionSettings));
         var menuBar = mainMenuFactory.create(
@@ -367,7 +368,7 @@ final class DesktopMenuActions {
             presentationModeActions.put(mode, choice);
         }
         addGroupAction = action("Add Group", () -> desktop.addGroup(frame));
-        addServerAction = action("Add Server", () -> desktop.addServer(frame));
+        addServerAction = action("Add Profile", () -> desktop.addServer(frame));
         duplicateNodeAction = action("Duplicate", () -> desktop.duplicateSelectedNode(frame));
         moveUpAction = action("Move Up", () -> desktop.moveSelectedNode(frame, -1));
         moveDownAction = action("Move Down", () -> desktop.moveSelectedNode(frame, 1));
@@ -476,6 +477,7 @@ final class DesktopMenuActions {
                         serverSnippetsAction, holdShellAction)) {
                     action.setEnabled(false);
                 }
+                refreshConnectionEditingActions();
             }
             return;
         }
@@ -562,6 +564,8 @@ final class DesktopMenuActions {
         enable(removeGroupAction, localGroup, "Select a local group below Connections.");
         enable(moveGroupAction, localGroup || localProfile, "Select a local saved profile or group.");
         enable(environmentAction, desktop.acceptsSessions() && environmentTarget(), "Select a saved profile or one of its sessions.");
+        enable(probesAction, desktop.acceptsSessions() && desktop.selectedUserObject().flatMap(desktop::profileFor).isPresent(),
+                "Select a saved profile or one of its sessions.");
     }
 
     private boolean environmentTarget() {
@@ -629,35 +633,43 @@ final class DesktopMenuActions {
 
     void installDetachedActions(DetachedSessionWindow window, ActiveSessionNode session) {
         desktop.interaction().installWindowGestures(window, () -> session);
-        addDetachedShortcut(window, "session.disconnect", KeyEvent.VK_D,
-                workspaceAction("Disconnect Session", session.coordinator()::disconnect));
+        // Groups follow the Session menu of the main window.
         addDetachedShortcut(window, "session.reconnect", KeyEvent.VK_R,
                 workspaceAction("Reconnect Session", () -> desktop.reconnectOrRetry(session)));
+        addDetachedShortcut(window, "session.disconnect", KeyEvent.VK_D,
+                workspaceAction("Disconnect Session", session.coordinator()::disconnect));
+        window.addWindowActions();
         window.separateSessionActions();
         window.addSessionAction(workspaceAction("Copy", session.terminalPanel()::copyVisibleTextToClipboard));
         var paste = workspaceAction("Paste", () -> paste(session));
         window.addSessionAction(paste, () -> paste.setEnabled(canPaste(session)));
-        window.addSessionGroup("Find", workspaceAction("Find in Terminal", () -> desktop.interaction().showTerminalFindDialog(window, session)),
-                workspaceAction("Command History…",
-                        () -> CommandNavigationDialog.show(window, session, desktop.settings().systemPreferences().commandHistory(),
-                                desktop.fixedWidthFont(), mcpSessionRegistry)));
-        var editor = workspaceAction("Command Editor", () -> desktop.interaction().showSessionCommandEditor(session));
-        var sequences = workspaceAction("Input Sequences", () -> desktop.inputSequences().showInputSequences(desktop.mainFrame(), session));
-        MainWindowKeyBindings.bindWorkspaceCommand(window, "session.editor", KeyEvent.VK_E, editor);
-        MainWindowKeyBindings.bindWorkspaceCommand(window, "session.inputSequences", KeyEvent.VK_U, sequences);
-        window.addSessionGroup("Shell and Input", editor, sequences, workspaceAction("Target Server Snippets…",
+        window.separateSessionActions();
+        window.addSessionAction(workspaceAction("Find in Terminal", () -> desktop.interaction().showTerminalFindDialog(window, session)));
+        window.addSessionAction(workspaceAction("Command History…",
+                () -> CommandNavigationDialog.show(window, session, desktop.settings().systemPreferences().commandHistory(),
+                        desktop.fixedWidthFont(), mcpSessionRegistry)));
+        window.addSessionAction(workspaceAction("Capture Terminal…", () -> desktop.showTerminalCapture(session)));
+        window.separateSessionActions();
+        addDetachedShortcut(window, "session.editor", KeyEvent.VK_E,
+                workspaceAction("Command Editor", () -> desktop.interaction().showSessionCommandEditor(session)));
+        addDetachedShortcut(window, "session.inputSequences", KeyEvent.VK_U,
+                workspaceAction("Input Sequences", () -> desktop.inputSequences().showInputSequences(desktop.mainFrame(), session)));
+        addDetachedShortcut(window, "session.sftp", KeyEvent.VK_S,
+                workspaceAction("Open or switch SFTP…", () -> desktop.transfers().toggleSessionSftp(window, session)));
+        var hold = workspaceAction("Hold Shell", () -> session.coordinator().holdShell());
+        window.addSessionGroup("Shell", hold, workspaceAction("Target Server Snippets…",
                 () -> desktop.showServerSnippet(window, session, ServerSnippets.Task.SHELL_INTEGRATION)));
+        window.refreshOnMenuOpen(() -> hold.setEnabled(session.coordinator().canHoldShell()));
         window.separateSessionActions();
         addDetachedShortcut(window, "session.inspector", KeyEvent.VK_I,
                 workspaceAction("Session Inspector", () -> desktop.showSessionDiagnostics(window, session)));
-        addDetachedShortcut(window, "session.sftp", KeyEvent.VK_S,
-                workspaceAction("Open or switch SFTP…", () -> desktop.transfers().toggleSessionSftp(window, session)));
-        var notify = workspaceAction("Notify me", () -> desktop.toggleSessionAttention(session));
+        var notify = workspaceAction("Notify Me", () -> desktop.toggleSessionAttention(session));
         window.addSessionToggle(notify, () -> {
             notify.setEnabled(desktop.canArmAttention(session));
             notify.putValue(Action.SELECTED_KEY, session.coordinator().attentionWatch().armed());
         });
         window.addSessionAction(workspaceAction("Session Settings…", () -> desktop.showSessionSettings(session)));
+        window.separateSessionActions();
         var overview = workspaceAction("Session Overview…", () -> desktop.interaction().showSessionOverview(desktop.mainFrame()));
         var focusTree = workspaceAction("Focus Connection Tree", () -> desktop.focusConnectionTree(desktop.mainFrame()));
         MainWindowKeyBindings.bindWorkspaceCommand(window, "session.overview", KeyEvent.VK_O, overview);

@@ -189,7 +189,7 @@ final class DesktopOperatorTools {
      * Resets the reset mcp access state to its baseline behavior.
      */
     void resetMcpAccess(JFrame frame) {
-        log.info("Reset AI access requested from Help menu");
+        log.info("Reset AI access requested from Tools menu");
         mcpAccessControl.resetApprovals();
         mcpSessionRegistry.resetControlGrants();
         ResizableOptionPane.showMessageDialog(frame, "AI access approval has been reset. MCP clients must request access again.", "Reset AI Access", JOptionPane.INFORMATION_MESSAGE);

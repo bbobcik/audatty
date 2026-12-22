@@ -44,13 +44,13 @@ class SessionAttentionAcceptanceTest {
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             edt(() -> {
                 var controls = buttons(session.view()).toList();
-                var notify = controls.stream().filter(button -> "Notify me".equals(button.getAccessibleContext().getAccessibleName()))
+                var notify = controls.stream().filter(button -> "Notify Me".equals(button.getAccessibleContext().getAccessibleName()))
                         .findFirst().orElseThrow();
                 var hold = controls.stream().filter(button -> "Hold Shell".equals(button.getAccessibleContext().getAccessibleName()))
                         .findFirst().orElseThrow();
                 assertThat(notify.getIcon()).isNotSameAs(hold.getIcon());
             });
-            edt(() -> menuItem(app.frame, "Notify me").doClick(0));
+            edt(() -> menuItem(app.frame, "Notify Me").doClick(0));
             assertThat(edt(() -> session.coordinator().attentionWatch().armed())).isTrue();
             app.useFixturePublicKey("staging");
             app.open("staging");
@@ -75,13 +75,13 @@ class SessionAttentionAcceptanceTest {
             await(() -> writes.contains("gateway.example.test:y"));
             await(() -> session.coordinator().attentionWatch().marker() == Marker.NONE);
 
-            edt(() -> menuItem(app.frame, "Notify me").doClick(0));
+            edt(() -> menuItem(app.frame, "Notify Me").doClick(0));
             edt(() -> children(app.frame).filter(javax.swing.JTree.class::isInstance)
                     .findFirst().orElseThrow().requestFocusInWindow());
             await(app.factory.connectionTree::isFocusOwner);
             listeners.get("gateway.example.test").onEvent(completion);
             await(() -> session.coordinator().attentionWatch().marker() == Marker.PROMINENT);
-            edt(() -> menuItem(app.frame, "Notify me").doClick(0));
+            edt(() -> menuItem(app.frame, "Notify Me").doClick(0));
             assertThat(edt(() -> session.coordinator().attentionWatch().marker())).isEqualTo(Marker.NONE);
             assertThat(edt(() -> session.coordinator().attentionWatch().armed())).isTrue();
         }

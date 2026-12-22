@@ -33,20 +33,20 @@ class CompactWorkspaceAcceptanceTest {
                 var controls = buttons(strip).toList();
                 assertThat(controls).allMatch(AbstractButton::isShowing)
                         .extracting(button -> button.getAccessibleContext().getAccessibleName())
-                        .contains("Connection Manager", "Session Overview", "Compact Mode", "New Connection",
-                                "Find Saved Connections", "Add Server", "Add Group", "Duplicate", "Move Up", "Move Down");
+                        .contains("Connections", "Session Overview", "Compact Mode", "New Connection",
+                                "Find Saved Connections", "Add Profile", "Add Group", "Duplicate", "Move Up", "Move Down");
                 var group = controls.stream().filter(button -> "Add Group".equals(button.getAccessibleContext().getAccessibleName()))
                         .findFirst().orElseThrow();
                 app.select(app.profile("gateway"));
                 app.factory.connectionTree.setSelectionPath(app.factory.connectionTree.getSelectionPath().getParentPath());
                 assertThat(group.isEnabled()).isTrue();
-                menuItem(app.frame, "Connection Manager").doClick(0);
+                menuItem(app.frame, "Connections").doClick(0);
                 assertThat(group.isShowing()).isTrue();
                 assertThat(group.isEnabled()).isFalse();
                 assertThat(controls).filteredOn(button -> "New Connection".equals(button.getAccessibleContext().getAccessibleName())
                         || "Find Saved Connections".equals(button.getAccessibleContext().getAccessibleName()))
                         .hasSize(2).allMatch(AbstractButton::isEnabled);
-                menuItem(app.frame, "Connection Manager").doClick(0);
+                menuItem(app.frame, "Connections").doClick(0);
                 assertThat(group.isEnabled()).isTrue();
             });
         }
@@ -67,8 +67,8 @@ class CompactWorkspaceAcceptanceTest {
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             assertThat(edt(() -> session.terminalPanel().getVisibleRect().width)).isGreaterThanOrEqualTo(600);
 
-            var connections = edt(() -> buttons(app.frame).filter(button ->
-                    "Connection Manager".equals(button.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow());
+            var connections = edt(() -> buttons(app.frame).filter(javax.swing.JToggleButton.class::isInstance).filter(button ->
+                    "Connections".equals(button.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow());
             assertThat(edt(connections::isFocusable)).isTrue();
             edt(() -> connections.doClick(0));
             await(() -> !app.factory.connectionTree.isShowing() && connections.isShowing() && session.view().isShowing());
@@ -88,7 +88,7 @@ class CompactWorkspaceAcceptanceTest {
             });
             edt(() -> menuItem(app.frame, "Compact Mode").doClick(0));
             await(() -> app.factory.connectionTree.isShowing());
-            assertThat(edt(() -> menuItem(app.frame, "Detailed Status").isSelected())).isTrue();
+            assertThat(edt(() -> menuItem(app.frame, "Status Bar").isSelected())).isTrue();
         }
     }
 

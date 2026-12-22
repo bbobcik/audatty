@@ -83,7 +83,7 @@ public final class DiagnosticsDialog extends JDialog {
     private final Font fixedWidthFont;
 
     DiagnosticsDialog(JFrame owner, InternalLogBuffer buffer, Font fixedWidthFont) {
-        super(owner, "Diagnostics", true);
+        super(owner, "Application Log", true);
         this.buffer = buffer;
         this.fixedWidthFont = fixedWidthFont;
         this.bindings = new BindingScope();
@@ -308,7 +308,7 @@ public final class DiagnosticsDialog extends JDialog {
     private void showSelectedDetail() {
         int selectedRow = table.getSelectedRow();
         if (selectedRow < 0) {
-            ResizableOptionPane.showMessageDialog(this, "Select a log record first.", "Diagnostics", JOptionPane.INFORMATION_MESSAGE);
+            ResizableOptionPane.showMessageDialog(this, "Select a log record first.", "Application Log", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
         int modelRow = table.convertRowIndexToModel(selectedRow);

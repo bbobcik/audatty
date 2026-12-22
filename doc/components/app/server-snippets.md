@@ -1,6 +1,6 @@
 # Server Snippets
 
-Open **Session → Shell and Input → Target Server Snippets** from a connected session.
+Open **Session → Shell → Target Server Snippets** from a connected session.
 Select Bash, Zsh, fish, or Generic and choose **Review Snippet** to see the draft in Command Editor.
 The picker previews the selected source template before substitutions; **Review Snippet** shows the rendered command.
 The draft stays bound to the same SSH connection attempt until it is sent.

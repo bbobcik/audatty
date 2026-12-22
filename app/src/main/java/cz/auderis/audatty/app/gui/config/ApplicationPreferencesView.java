@@ -441,7 +441,7 @@ final class ApplicationPreferencesView extends JPanel
         addRow(panel, ApplicationMcpPreferencesEditResources.AUTHORIZATION_MODE_LABEL, mcpAuthorizationMode);
         addRow(panel, ApplicationMcpPreferencesEditResources.ACCESS_TOKEN_HTTP_HEADER_LABEL, mcpAccessTokenHttpHeader);
         panel.add(new JLabel("Changes take effect after restart."), "span, wrap");
-        panel.add(new JLabel("Manage tokens in Tools > AI Access > MCP Status."), "span, wrap");
+        panel.add(new JLabel("Manage tokens in Tools > AI Access Status."), "span, wrap");
         return panel;
     }
 

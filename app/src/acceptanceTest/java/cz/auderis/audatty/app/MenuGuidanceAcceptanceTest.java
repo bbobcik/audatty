@@ -45,6 +45,7 @@ class MenuGuidanceAcceptanceTest {
             edt(() -> {
                 assertThat(menuItem(app.frame, "Set Profile Environment…").isEnabled()).isTrue();
                 assertThat(menuItem(app.frame, "Move to Group…").isEnabled()).isTrue();
+                assertThat(menuItem(app.frame, "Connection Probes…").isEnabled()).isTrue();
                 assertThat(menuItem(app.frame, "Rename Group…").isEnabled()).isFalse();
                 assertThat(menuItem(app.frame, "Rename Group…").getToolTipText()).isEqualTo("Select a local group below Connections.");
             });
@@ -53,6 +54,8 @@ class MenuGuidanceAcceptanceTest {
             edt(() -> {
                 assertThat(menuItem(app.frame, "Set Profile Environment…").isEnabled()).isFalse();
                 assertThat(menuItem(app.frame, "Move to Group…").isEnabled()).isFalse();
+                assertThat(menuItem(app.frame, "Connection Probes…").isEnabled()).isFalse();
+                assertThat(menuItem(app.frame, "Named Tunnels…").isEnabled()).isTrue();
                 assertThat(app.factory.connectionTree.getAccessibleContext().getAccessibleName()).isEqualTo("Connections");
             });
         }

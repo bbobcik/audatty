@@ -29,6 +29,9 @@ The terminal header retains the session identity and environment and the status 
 The session header includes session-bound action buttons in both docked and detached windows.
 When the header needs room for the session identity and keyboard input status, buttons move from the end of the toolbar into its overflow menu one at a time.
 The keyboard status uses a fixed-width icon with an accessible state description, so changing focus leaves the toolbar in place.
+The main menu keeps everyday commands at the top level and uses submenus only for Organize, Tags, Selection, Shell, and Presentation Keystrokes.
+Commands that act on the selected session, including Session Inspector, belong to the Session menu, and the detached window menu follows the same grouping.
+Workspace commands belong to the Audatty menu because opening a workspace restores connections.
 The View menu controls the persisted toolbar preference, and Compact Mode hides it until the normal layout is restored.
 Terminal padding is an application appearance setting measured inside the session border and participates in the viewport, cursor, and pointer geometry.
 Application, profile, and group editors use left-side categories and share a single set of commit controls per editor.

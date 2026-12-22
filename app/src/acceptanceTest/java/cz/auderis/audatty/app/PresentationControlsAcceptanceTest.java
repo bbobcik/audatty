@@ -47,7 +47,7 @@ class PresentationControlsAcceptanceTest {
                 assertThat(choices).hasSize(3).allMatch(button -> button.isShowing() && button.isFocusable());
                 var presentation = presentationWindow();
                 assertThat(buttons(presentation).filter(JToggleButton.class::isInstance)).isEmpty();
-                var modes = (JMenu) menuItem(app.frame, "Keystrokes");
+                var modes = (JMenu) menuItem(app.frame, "Presentation Keystrokes");
                 choices.get(2).doClick(0);
                 assertThat(session.terminalPanel().presentationKeystrokeMode())
                         .isEqualTo(PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING);
@@ -78,7 +78,7 @@ class PresentationControlsAcceptanceTest {
             await(() -> keystrokeButtons(toolbar).findAny().isEmpty());
             edt(() -> {
                 assertThat(session.terminalPanel().presentationKeystrokeMode()).isEqualTo(PresentationKeystrokeMode.NONE);
-                var modes = (JMenu) menuItem(app.frame, "Keystrokes");
+                var modes = (JMenu) menuItem(app.frame, "Presentation Keystrokes");
                 assertThat(modes.getItem(1).isEnabled()).isFalse();
             });
         }

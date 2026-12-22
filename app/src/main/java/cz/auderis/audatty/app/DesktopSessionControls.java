@@ -216,7 +216,7 @@ final class DesktopSessionControls {
                 new SessionTerminalView.Tool("Hold Shell", "", WorkspaceIcon.ALARM,
                         () -> available.getAsBoolean() && session.coordinator().canHoldShell(), session.coordinator()::holdShell,
                         null, session::shellTimeoutDiagnostic),
-                new SessionTerminalView.Tool("Notify me", "", WorkspaceIcon.NOTIFICATION,
+                new SessionTerminalView.Tool("Notify Me", "", WorkspaceIcon.NOTIFICATION,
                         () -> available.getAsBoolean() && canArmAttention(session), () -> toggleSessionAttention(session), watch::armed),
                 new SessionTerminalView.Tool("Move Session Between Windows", "Ctrl+Shift+B", WorkspaceIcon.MOVE_WINDOW,
                         () -> available.getAsBoolean() && desktop.canMoveSession(session), () -> {

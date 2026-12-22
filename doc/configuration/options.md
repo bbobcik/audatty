@@ -158,7 +158,7 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 ### UI Layout Settings
 
 Use View > Session Overview or Ctrl+Shift+O to preview open sessions.
-Use Tools > Diagnostics > Session Inspector for the active SSH server identification, negotiated algorithms, and advertised negotiation markers.
+Use Session > Session Inspector for the active SSH server identification, negotiated algorithms, and advertised negotiation markers.
 In an SFTP remote pane, **Protocol…** shows the SFTP version and extension names reported by the last successful directory listing.
 **Back** and **Forward** follow each pane's successful directory visits.
 Use **Bookmarks** to save a single folder or both loaded folders, and **Link browsing** to follow the same relative path in the other pane.
@@ -170,8 +170,8 @@ Choose a session with the arrow keys and activate it with Enter.
 Escape closes the preview and returns to the previous workspace.
 The left toolbar includes the workspace, connection, and tree-editing commands.
 Use View > Compact Mode or Ctrl+Shift+M to hide the toolbar, Connections, and the status bar.
-Use View > Panels for individual visibility toggles.
-Use View > Panels > Session Toolbar to show or hide session actions in terminal headers.
+Use Connections, Status Bar, and Session Toolbar in the View menu for individual visibility toggles.
+Use View > Session Toolbar to show or hide session actions in terminal headers.
 The header hides those actions automatically when the terminal is too narrow.
 Session toolbar tooltips and the Session menu show the keyboard shortcuts, which work in both window types.
 Tree-editing buttons stay on the toolbar when Connections is hidden and become available again when the tree is visible and the selection supports them.
@@ -186,8 +186,8 @@ It restores the main window's maximized state and fits both windows to the usabl
 If a remembered display is unavailable, Audatty centers the window in the primary work area.
 Use **Session → Move Session to Separate Window** to place an existing terminal on another display.
 Closing the separate window returns the live terminal to the main window.
-Use **View → Workspaces → Save Workspace…** to name terminal roles and optionally save the windows, divider, and visible controls.
-Use **Manage Workspace Profiles…** to open, rename, or delete a workspace.
+Use **Audatty → Save Workspace…** to name terminal roles and optionally save the windows, divider, and visible controls.
+Use **Manage Workspaces…** to open, rename, or delete a workspace.
 Opening a workspace from the startup pane, Workspaces menu, or `--workspace` launch option reviews each connection and reports missing or declined roles.
 Startup restores the anonymous layout for the current monitor setup and opens zero SSH connections through that restore.
 Without a loaded named layout, Audatty remembers the current anonymous arrangement automatically.
@@ -261,7 +261,7 @@ The defaults are either trigger, changed terminal content, a 30-second quiet int
 Windows taskbar flash and the Connections icon are enabled initially.
 **Choose Sound…** offers **None**, **Default**, and **Custom**, with a file chooser for WAV, AIFF, and AU and a Play button for audible choices.
 Use **Session → Session Settings → Notifications** to override the resolved policy for the live session.
-**Notify me** arms a single alert without changing focus.
+**Notify Me** arms a single alert without changing focus.
 The icon becomes subdued when the terminal comes to the foreground and clears on accepted keyboard input or after an uninterrupted acknowledgement interval.
 Leaving early resets that interval, and rearming clears the marker immediately.
 
@@ -279,7 +279,7 @@ Use `command sudo` in Bash or Zsh for ordinary terminal sudo.
 
 ### Runtime tunnel management
 
-Open **Tools → Diagnostics → Tunnel Overview…** from any workspace.
+Open **Tools → Tunnel Overview…** from any workspace.
 The table includes forwards owned by open terminal connections and independent Named Tunnels.
 The counts describe connected forwarding channels and payload transferred in each direction between the listening endpoint and destination.
 The summary above the table totals tunnels, connected clients, and payload in each direction across the listed forwards.
@@ -304,7 +304,7 @@ An independent named tunnel has its own connection.
 - An OpenSSH connection stores private entries in its Audatty overlay.
 - For a name shared by multiple scopes, the connection wins, then the closest group, the best matching tag, and the application.
 - Tags rank by direct membership, distance, and stable tag ID.
-- **Session → Shell and Input → Input Sequences** shows each winning entry and its origin for the bound session.
+- **Session → Input Sequences** shows each winning entry and its origin for the bound session.
 - Choose **Send** to insert a saved sequence or **Send + Enter** to insert it and submit it to the shell.
 - Normal sequence bodies are stored in settings and support unsaved replay edits and the existing paste review.
 - Normal sequence bodies and Command Editor use the same monospace editor with line numbers and undo.
@@ -345,9 +345,9 @@ An independent named tunnel has its own connection.
 - Create a PIN of 2 to 32 digits on first use, and enter it again on the first vault access after locking or restarting the application.
 - Windows vault files are also protected for the Windows user account that created them.
 - **Lock Vault** locks on demand, and Audatty also locks when it detects a Windows workstation lock or exits.
-- Choose the entry in **Session → Shell and Input → Input Sequences** and press **Send** to use the saved value.
+- Choose the entry in **Session → Input Sequences** and press **Send** to use the saved value.
 - Choose **Send One-Off Sensitive Text…** to send a value without saving it.
-- Use **Tools > SSH Trust and Credentials > Credential Migration** for legacy settings with saved values.
+- Use **Tools > Credential Migration** for legacy settings with saved values.
 
 ## Diagnostic recording
 
@@ -454,9 +454,9 @@ The prompt blocks Audatty's other windows while it waits for an answer.
 When Audatty is in the background, select **Review request** on the desktop alert to open the approval prompt.
 On Windows, Audatty also flashes its taskbar button while the request needs attention.
 Select **Allow all local MCP clients for this run** and click **Allow** to approve future local client connections automatically.
-This choice lasts until the MCP listener stops or you choose **Tools > AI Access > Reset AI access**.
+This choice lasts until the MCP listener stops or you choose **Tools > Reset AI Access**.
 After approval, the initialize response returns a random `Mcp-Session-Id`; the client must retain and replay it on every subsequent request, including `notifications/initialized`.
-The continuation credential stays in volatile memory, expires after fifteen minutes, and is invalidated by **Tools > AI Access > Reset AI access** or listener shutdown.
+The continuation credential stays in volatile memory, expires after fifteen minutes, and is invalidated by **Tools > Reset AI Access** or listener shutdown.
 An expired, revoked or unknown well-formed continuation returns HTTP 404 before dispatch.
 Discard it and initialize without a session header for fresh approval.
 Malformed or duplicate credentials and unauthorized requests return HTTP 403.
@@ -469,18 +469,18 @@ Preset changes, profile replacement, session removal, grant release, expiry, and
 ### Permanent MCP token
 
 - Appears in: Application.
-- UI section: Tools / AI Access / MCP Status.
+- UI section: Tools / AI Access Status.
 - Notes: Generate a token and copy it when displayed.
   The verifier in the profile directory lets the listener authenticate the same token after restart.
   Use Rotate Token to replace the current token or Revoke Token to remove it.
-  Reset AI access clears approvals and grants and keeps the permanent verifier.
+  Reset AI Access clears approvals and grants and keeps the permanent verifier.
 
 ### Temporary MCP token
 
 - Appears in: Application.
 - Inherited: No.
 - Validation: Enter 1 to 1024 visible ASCII characters.
-- UI section: Tools / AI Access / MCP Status.
+- UI section: Tools / AI Access Status.
 - Notes: In `TOKEN` mode without a permanent token, enter a temporary token to start listening.
   Audatty keeps a verifier in memory until the listener stops.
   Use the same token in the configured HTTP header on the client.
@@ -697,7 +697,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - In a tmux session with more than one warning, the alarm color follows the earliest pane deadline.
 - AudaTTY makes one automatic attempt until the foreground terminal accepts keyboard input.
   A manual direct hold prevents a second automatic attempt at the same prompt and leaves the next prompt eligible unless an earlier automatic attempt is still in effect.
-- **Session → Shell and Input → Hold Shell** explicitly requests a hold at the primary Bash prompt.
+- **Session → Shell → Hold Shell** explicitly requests a hold at the primary Bash prompt.
 - To upgrade a legacy pinned snippet, review **Set Up Shell Timeout**, replace the old snippet in Bash startup, and reconnect.
   The legacy snippet requires an exact match for both the hold duration and action.
   The current snippet receives those parameters from Audatty for each request.
@@ -705,7 +705,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - When a hold starts, the Bash snippet prints the server's local date and time with its UTC offset.
 - After using **Hold Shell** in the session toolbar, press Enter in the terminal to resume the default hold.
 - A pause icon in Connections marks a confirmed hold, whether it started automatically or manually.
-- Choose **Set Up Shell Timeout** in **Session → Shell and Input → Target Server Snippets**, then copy the reviewed snippet to your interactive Bash setup after your existing prompt hooks.
+- Choose **Set Up Shell Timeout** in **Session → Shell → Target Server Snippets**, then copy the reviewed snippet to your interactive Bash setup after your existing prompt hooks.
 - The snippet supports Bash 5.1 and later with prompt expansion enabled and uses Emacs Readline bindings for holds.
 - The built-in hold waits for Enter for the configured duration, which defaults to 900 seconds.
 - **Hold duration** accepts positive whole seconds up to the signed 64-bit range and shows the equivalent as `xD hh:mm:ss`.
@@ -731,7 +731,7 @@ Private key paths and startup command contents are hidden in the explanation.
 
 ### Target Server Snippets
 
-- Open **Session → Shell and Input → Target Server Snippets** to choose Bash, Zsh, fish, or Generic and review the rendered command in Command Editor.
+- Open **Session → Shell → Target Server Snippets** to choose Bash, Zsh, fish, or Generic and review the rendered command in Command Editor.
 - Under `$AUDATTY_DIR/snippets`, Audatty first checks `bash/<id>.sh`, `zsh/<id>.zsh`, `fish/<id>.fish`, or `generic/<id>.sh` for the selected category, then uses the built-in version when the local file is absent.
 - **Copy Built-in to Local** copies every bundled template and helper across all categories, with a choice to keep or replace existing files.
 - **Install…** prepares a reviewed launch command or a local script file for the foreground account.

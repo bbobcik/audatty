@@ -21,7 +21,7 @@ final class WorkspaceToolStrip extends JPanel {
         setBackground(GuiDefaults.TOOL_SURFACE);
         setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, GuiDefaults.TOOL_EDGE));
         getAccessibleContext().setAccessibleName("Workspace controls");
-        add(iconButton(new JToggleButton(connections), "Connection Manager", "Show or hide Connections"));
+        add(iconButton(new JToggleButton(connections), "Connections", "Show or hide Connections"));
         add(iconButton(new JButton(overview), "Session Overview", "Session Overview (Ctrl+Shift+O)"));
         add(iconButton(new JButton(compact), "Compact Mode", "Compact Mode (Ctrl+Shift+M)"));
         addDivider();

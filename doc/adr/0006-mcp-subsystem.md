@@ -155,7 +155,7 @@ The approval dialog asks the user to allow the request and offers optional autom
 The prompt is modal across Audatty's windows.
 When Audatty is in the background, a desktop alert stays visible until the approval dialog is activated or closed.
 On Windows, Audatty also flashes its taskbar button while it awaits attention.
-**Tools > AI Access > Reset AI access** revokes active approvals and restores prompting.
+**Tools > Reset AI Access** revokes active approvals and restores prompting.
 See [ADR 0017](0017-comprehensive-mcp-agent-control-surface.md) for the current authority model.
 
 `TOKEN` mode authorizes requests that present the configured token in the configured HTTP header.

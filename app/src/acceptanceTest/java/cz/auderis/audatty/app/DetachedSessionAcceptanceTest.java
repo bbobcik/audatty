@@ -106,6 +106,13 @@ class DetachedSessionAcceptanceTest {
 
             edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
             var detachedAgain = edt(() -> (JFrame) app.factory.windowFor(original));
+            edt(() -> assertThat(java.util.stream.IntStream.range(0, detachedAgain.getJMenuBar().getMenu(0).getItemCount())
+                    .mapToObj(detachedAgain.getJMenuBar().getMenu(0)::getItem).filter(java.util.Objects::nonNull)
+                    .map(javax.swing.JMenuItem::getText).toList())
+                    .containsSubsequence("Reconnect Session", "Disconnect Session", "Close Session…", "Copy", "Paste",
+                            "Find in Terminal", "Command History…", "Capture Terminal…", "Command Editor", "Input Sequences",
+                            "Open or switch SFTP…", "Shell", "Session Inspector", "Notify Me", "Session Settings…"));
+            assertThat(edt(() -> menuItem(detachedAgain, "Hold Shell"))).isNotNull();
             var cancellation = closePrompt(detachedAgain);
             app.answer(cancellation, "Cancel");
             await(() -> !cancellation.isShowing());

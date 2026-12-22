@@ -75,73 +75,79 @@ public final class MainMenuFactory {
         var audatty = menu("Audatty", omniCommandAction, preferencesAction);
         audatty.setMnemonic(KeyEvent.VK_A);
         audatty.addSeparator();
+        addItems(audatty, restoreWorkspaceAction, saveWorkspaceAction, workspace.saveAs(), workspace.manageProfiles());
+        audatty.addSeparator();
         addItems(audatty, exitAction);
-        var connections = menu("Connections", actions.openProfile(), actions.connect(), findProfilesAction);
+
+        var connections = menu("Connections", actions.connect(), actions.openProfile(), findProfilesAction);
         connections.setMnemonic(KeyEvent.VK_C);
         connections.addSeparator();
-        addItems(connections, actions.editProfile());
-        var organization = menu("Profiles and Groups", actions.addServer(), actions.addGroup(), actions.duplicateNode());
-        organization.addSeparator();
-        addItems(organization, renameGroupAction, moveGroupAction, actions.moveUp(), actions.moveDown());
-        organization.addSeparator();
-        addItems(organization, removeGroupAction, actions.removeProfile());
-        connections.add(organization);
-        connections.add(menu("Tags", editTagsAction, manageTagsAction, tagRelationshipsAction, tagTimeoutAction));
+        addItems(connections, actions.addServer(), actions.addGroup());
         connections.addSeparator();
-        addItems(connections, environmentAction, fileInventoryAction);
+        addItems(connections, actions.editProfile(), environmentAction, actions.duplicateNode());
+        connections.add(menu("Organize", renameGroupAction, moveGroupAction, actions.moveUp(), actions.moveDown()));
+        addItems(connections, actions.removeProfile(), removeGroupAction);
+        connections.addSeparator();
+        connections.add(menu("Tags", editTagsAction, manageTagsAction, tagRelationshipsAction, tagTimeoutAction));
+        addItems(connections, fileInventoryAction);
 
-        var session = menu("Session", actions.reconnect(), actions.disconnect(), actions.closeSession(), actions.detachSession());
+        var session = menu("Session", actions.reconnect(), actions.disconnect(), actions.detachSession(), actions.closeSession());
         session.setMnemonic(KeyEvent.VK_S);
         session.addSeparator();
         addItems(session, actions.copy(), actions.paste());
         session.add(terminalSelectionMenu);
-        session.add(menu("Find and Capture", findAction, commandHistoryAction, captureAction, searchSessionsAction));
-        var input = menu("Shell and Input", actions.commandEditor(), actions.inputSequences(), holdShell, serverSnippets);
-        input.add(new JCheckBoxMenuItem(actions.specialKeyMode()));
-        session.add(input);
         session.addSeparator();
-        addItems(session, actions.sftp());
+        addItems(session, findAction, commandHistoryAction, captureAction, searchSessionsAction);
+        session.addSeparator();
+        addItems(session, actions.commandEditor(), actions.inputSequences(), actions.sftp());
+        var shell = menu("Shell", holdShell);
+        shell.add(new JCheckBoxMenuItem(actions.specialKeyMode()));
+        addItems(shell, serverSnippets);
+        session.add(shell);
+        session.addSeparator();
+        addItems(session, actions.sessionDiagnostics());
         session.add(new JCheckBoxMenuItem(sessionActions.notifyMe()));
         addItems(session, sessionActions.settings());
 
-        var view = new JMenu("View");
+        var view = menu("View", workspace.overview(), focusConnectionTreeAction);
         view.setMnemonic(KeyEvent.VK_V);
-        addItems(view, workspace.overview());
-        if (workspace.terminalFullScreen() != null) view.add(new JMenuItem(workspace.terminalFullScreen()));
-        view.add(new JCheckBoxMenuItem(workspace.compact()));
-        view.add(new JMenuItem(workspace.fitColumns()));
-        var panels = menu("Panels", focusConnectionTreeAction);
-        for (Action action : List.of(workspace.connections(), workspace.statusBar(), workspace.sessionToolbar())) {
-            panels.add(new JCheckBoxMenuItem(action));
-        }
-        view.add(panels);
-        view.add(menu("Workspaces", restoreWorkspaceAction, saveWorkspaceAction, workspace.saveAs(), workspace.manageProfiles()));
-        if (workspace.resetPositions() != null) view.add(new JMenuItem(workspace.resetPositions()));
         view.addSeparator();
-
-        var presentation = new JMenu("Presentation");
-        presentation.add(new JCheckBoxMenuItem(actions.presentationMode()));
-        var keystrokes = new JMenu("Keystrokes");
+        if (workspace.terminalFullScreen() != null) addItems(view, workspace.terminalFullScreen());
+        view.add(new JCheckBoxMenuItem(actions.presentationMode()));
+        var keystrokes = new JMenu("Presentation Keystrokes");
         var choices = new ButtonGroup();
         for (Action mode : presentationModes) {
             var item = new JRadioButtonMenuItem(mode);
             choices.add(item);
             keystrokes.add(item);
         }
-        presentation.add(keystrokes);
-        view.add(presentation);
-        var tools = menu("Tools", tunnelAction);
+        view.add(keystrokes);
+        view.add(new JCheckBoxMenuItem(workspace.compact()));
+        addItems(view, workspace.fitColumns());
+        view.addSeparator();
+        for (Action action : List.of(workspace.connections(), workspace.statusBar(), workspace.sessionToolbar())) {
+            view.add(new JCheckBoxMenuItem(action));
+        }
+        if (workspace.resetPositions() != null) {
+            view.addSeparator();
+            addItems(view, workspace.resetPositions());
+        }
+
+        var tools = menu("Tools", tunnelAction, sessionActions.tunnelOverview());
         tools.setMnemonic(KeyEvent.VK_T);
-        tools.add(menu("Probes", probesAction, canaryProbesAction));
-        var diagnostics = menu("Diagnostics", actions.sessionDiagnostics(), diagnosticsAction, liveCommunicationAction,
-                sessionActions.tunnelOverview());
-        diagnostics.addSeparator();
-        addItems(diagnostics, incidentEvidenceAction);
-        tools.add(diagnostics);
-        tools.add(menu("SSH Trust and Credentials", hostPinsAction, credentialMigrationAction));
-        tools.add(menu("AI Access", mcpStatusAction, resetMcpAccessAction));
-        var help = menu("Help", shortcutHelpAction, aboutAction);
+        tools.addSeparator();
+        addItems(tools, probesAction, canaryProbesAction);
+        tools.addSeparator();
+        addItems(tools, hostPinsAction, credentialMigrationAction);
+        tools.addSeparator();
+        addItems(tools, mcpStatusAction, resetMcpAccessAction);
+        tools.addSeparator();
+        addItems(tools, liveCommunicationAction, incidentEvidenceAction);
+
+        var help = menu("Help", shortcutHelpAction, diagnosticsAction);
         help.setMnemonic(KeyEvent.VK_H);
+        help.addSeparator();
+        addItems(help, aboutAction);
         for (JMenu group : new JMenu[]{audatty, connections, session, view, tools, help}) {
             assignMnemonics(group);
             menuBar.add(group);
