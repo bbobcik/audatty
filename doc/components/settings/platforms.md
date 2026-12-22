@@ -24,37 +24,40 @@ A container has no running init system, so no service was started and no log lin
 
 | Platform | Releases | Image |
 |---|---|---|
-| Debian | 12, 13 | `debian` |
-| Ubuntu | 22.04, 24.04, 26.04, 26.10 | `ubuntu` |
-| RHEL family | 8.10, 9.9, 10.3 | `almalinux`, which stands in for RHEL |
-| Fedora | 43, 44, 45 | `fedora` |
+| Debian | 8, 9, 10, 11, 12, 13 | `debian` and `debian/eol` |
+| Ubuntu | 14.04, 16.04, 18.04, 20.04, 22.04, 24.04, 24.10, 25.04, 25.10, 26.04, 26.10 | `ubuntu` |
+| RHEL family | 7.9, 8.10, 9.9, 10.3 | `centos` and `almalinux`, which stand in for RHEL |
+| Fedora | 40 to 45 | `fedora` |
 | SUSE | 15.6, 16.0, Tumbleweed 20261221 | `opensuse/leap` and `opensuse/tumbleweed`, which stand in for SLES |
-| Alpine | 3.22.8, 3.23.8, 3.24.4 | `alpine` |
+| Alpine | 3.17 to 3.24 | `alpine` |
 | Arch | 20261220 | `archlinux` |
+
+Releases whose mirrors have moved installed their packages from `archive.debian.org`, `old-releases.ubuntu.com` or `vault.centos.org`.
+
+### Checked from package contents
+
+The programs of Debian 7 and CentOS 6, which stands in for RHEL 6, stop with a segmentation fault on the kernel used for the check.
+Their packages were therefore unpacked in a current container and read without running them.
+This confirms the files, the sudoers and log configuration, and the package groups, but no command was run.
+
+### Checked from vendor documentation
+
+No image of SLES 11 and 12 was available, so their values come from SUSE's documentation on 2026-12-22.
+A value that the documentation does not state was removed from the catalog.
+
+| Release | Values kept | Source |
+|---|---|---|
+| SLES 12 | systemd, `sshd`, `SuSEfirewall2`, `ntp`, `zypper install`, `zypper refresh` | SLES 12 SP5 administration and security guides |
+| SLES 11 | `zypper`, `SuSEfirewall2`, `ntp` | SLES 11 SP4 release notes, where `ntp` rests on the mention of `rcntp` |
 
 ## Findings
 
-- Fedora 44 and 45 have no `/etc/pki/tls/certs/ca-bundle.crt`, so Fedora uses the extracted bundle, which also exists on 43.
-- SUSE, Alpine and Arch ship sudoers with the `wheel` rule commented out, so `admin_group` is not set for them.
+- Fedora 44 and 45 have no `/etc/pki/tls/certs/ca-bundle.crt`, so Fedora uses the extracted bundle, which also exists on 40 to 43.
+- SUSE, Alpine, Arch and RHEL 6 ship sudoers with the `wheel` rule commented out, so `admin_group` is not set for them.
+- RHEL 6 changes `ca-bundle.crt` only after `update-ca-trust enable`, so `ca_dir` and `ca_update` are not set for it.
 - SUSE 16 and Tumbleweed have no log service in their default patterns, so their log files are not set.
 - Debian 12 and 13 list `rsyslog` as optional, so their log files are not set.
-
-## Older releases not verified
-
-No image of these releases was checked, and most vendor pages could not be read by the tool used.
-Their values are carried over from the design and are not confirmed.
-
-| Releases | Confirmed from vendor documentation |
-|---|---|
-| Debian 7 to 11 | Nothing |
-| Ubuntu 14.04 | Upstart |
-| Ubuntu 16.04 to 20.04, 24.10, 25.04 | Nothing |
-| Ubuntu 25.10 | `chrony` replaced `systemd-timesyncd`, from the release notes |
-| RHEL 6 and 7 | Nothing |
-| Fedora 40 to 42 | Nothing |
-| SUSE 11 | `SuSEfirewall2` and `zypper`, from the SLES 11 SP4 release notes |
-| SUSE 12 | systemd, `sshd`, `SuSEfirewall2` and `zypper`, from the SLES 12 SP5 guides |
-| Alpine 3.17 to 3.21 | Nothing |
+- CentOS 6 has no `/etc/os-release`, which matters for detecting a platform.
 
 ## Lifecycle
 

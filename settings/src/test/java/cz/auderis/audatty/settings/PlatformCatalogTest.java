@@ -49,6 +49,19 @@ class PlatformCatalogTest {
             suse,       11,         time_unit,        ntp
             suse,       tumbleweed, auth_log,         UNSET
             alpine,     NONE,       service_ctl,      rc-service
+            rhel,       6,          admin_group,      UNSET
+            rhel,       6,          ca_dir,           UNSET
+            rhel,       6,          ca_update,        UNSET
+            rhel,       6,          ca_bundle,        /etc/pki/tls/certs/ca-bundle.crt
+            rhel,       7,          admin_group,      wheel
+            suse,       12,         service_manager,  systemd
+            suse,       12,         time_unit,        ntp
+            suse,       12,         cron_unit,        UNSET
+            suse,       12,         ca_bundle,        UNSET
+            suse,       12,         syslog,           UNSET
+            suse,       11,         service_manager,  UNSET
+            suse,       11,         pkg_install,      UNSET
+            suse,       11,         pkg,              zypper
             alpine,     3.20,       pkg_install,      apk add
             arch,       NONE,       cron_unit,        cronie
             arch,       NONE,       pkg_refresh,      UNSET
@@ -144,7 +157,7 @@ class PlatformCatalogTest {
     void keepsEveryValueSafeToInsert(TagPlatform release) {
         var values = PlatformCatalog.values(release);
 
-        assertThat(values).containsKey("platform_service_manager");
+        assertThat(values).containsKey("platform_pkg");
         assertThat(ScopedSnippetVariables.validate(values)).isEqualTo(values);
         values.forEach((name, value) -> {
             assertThat(name).startsWith("platform_");

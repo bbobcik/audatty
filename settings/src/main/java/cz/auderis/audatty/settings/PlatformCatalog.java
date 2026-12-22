@@ -169,8 +169,9 @@ public final class PlatformCatalog {
                 "ca_bundle", "/etc/pki/tls/certs/ca-bundle.crt", "ca_update", "update-ca-trust",
                 "auth_log", "/var/log/secure", "syslog", "/var/log/messages");
         var yum = change(current, "pkg", "yum", "pkg_install", "yum install", "pkg_refresh", "yum makecache");
+        // RHEL 6 does not grant wheel in sudoers, and update-ca-trust changes the bundle only after it is enabled.
         var upstart = change(yum, "service_manager", "upstart", "service_ctl", "service", "firewall_unit", "iptables",
-                "time_unit", "ntpd");
+                "time_unit", "ntpd", "admin_group", null, "ca_dir", null, "ca_update", null);
         return releases(
                 old(upstart, "6"),
                 old(yum, "7"),
@@ -195,9 +196,10 @@ public final class PlatformCatalog {
                 "pkg_refresh", "zypper refresh", "ca_dir", "/etc/pki/trust/anchors",
                 "ca_bundle", "/etc/ssl/ca-bundle.pem", "ca_update", "update-ca-certificates");
         var withLogFiles = change(current, "auth_log", "/var/log/messages", "syslog", "/var/log/messages");
-        var twelve = change(withLogFiles, "firewall_unit", "SuSEfirewall2", "time_unit", "ntpd");
-        var eleven = change(withLogFiles, "service_manager", "sysvinit", "service_ctl", "service",
-                "firewall_unit", "SuSEfirewall2", "time_unit", "ntp", "ca_dir", null, "ca_bundle", null, "ca_update", null);
+        // SLES 11 and 12 have only what their documentation states.
+        var twelve = change(current, "firewall_unit", "SuSEfirewall2", "time_unit", "ntp", "cron_unit", null,
+                "ca_dir", null, "ca_bundle", null, "ca_update", null);
+        var eleven = map("firewall_unit", "SuSEfirewall2", "time_unit", "ntp", "pkg", "zypper");
         return releases(
                 old(eleven, "11"),
                 old(twelve, "12"),
