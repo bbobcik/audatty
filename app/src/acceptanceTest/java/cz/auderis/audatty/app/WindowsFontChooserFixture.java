@@ -60,7 +60,8 @@ final class WindowsFontChooserFixture {
         while (System.nanoTime() < deadline) {
             Pointer dialog = null;
             while ((dialog = windows.FindWindowExW(null, dialog, new WString("#32770"), null)) != null) {
-                if (owner.equals(windows.GetWindow(dialog, OWNER))) return dialog;
+                // The dialog exists before it has finished filling its controls and would overwrite an early choice.
+                if (owner.equals(windows.GetWindow(dialog, OWNER)) && windows.IsWindowVisible(dialog)) return dialog;
             }
             Thread.sleep(20);
         }
@@ -76,6 +77,7 @@ final class WindowsFontChooserFixture {
     }
 
     public interface User32 extends StdCallLibrary {
+        boolean IsWindowVisible(Pointer window);
         Pointer FindWindowExW(Pointer parent, Pointer after, WString className, WString title);
         Pointer GetWindow(Pointer window, int relationship);
         Pointer GetDlgItem(Pointer dialog, int id);
