@@ -17,6 +17,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 
@@ -24,7 +25,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 public final class SnippetVariablesPanel extends JPanel {
     private static final long serialVersionUID = 1L;
 
-    public record Row(String key, String value, String scope) {}
+    public record Row(String key, String value, String source) {}
 
     public interface Editor {
         Map<String, String> values();
@@ -33,8 +34,17 @@ public final class SnippetVariablesPanel extends JPanel {
     }
 
     public SnippetVariablesPanel(Editor editor, Supplier<List<Row>> rows, String heading) {
+        this(editor, rows, heading, () -> "", () -> {});
+    }
+
+    /**
+     * @param note a remark about the listed values, read with them; empty for none
+     * @param shown runs each time the panel comes on screen
+     */
+    public SnippetVariablesPanel(Editor editor, Supplier<List<Row>> rows, String heading, Supplier<String> note,
+                                 Runnable shown) {
         super(new BorderLayout(0, 8));
-        var model = new DefaultTableModel(new String[]{"Variable", "Value", "Saved scope"}, 0) {
+        var model = new DefaultTableModel(new String[]{"Variable", "Value", "Source"}, 0) {
             @Override public boolean isCellEditable(int row, int column) { return false; }
         };
         var table = plainTable(model);
@@ -43,9 +53,19 @@ public final class SnippetVariablesPanel extends JPanel {
         var header = new JPanel(new BorderLayout(8, 0));
         header.setOpaque(false);
         header.add(new JLabel(heading), BorderLayout.CENTER);
+        var remark = new JTextArea();
+        remark.setEditable(false);
+        remark.setFocusable(false);
+        remark.setOpaque(false);
+        remark.setLineWrap(true);
+        remark.setWrapStyleWord(true);
+        remark.setFont(header.getFont());
+        header.add(remark, BorderLayout.SOUTH);
         var refresh = (Runnable) () -> {
             model.setRowCount(0);
-            for (var row : rows.get()) model.addRow(new Object[]{row.key(), row.value(), row.scope()});
+            for (var row : rows.get()) model.addRow(new Object[]{row.key(), row.value(), row.source()});
+            remark.setText(note.get());
+            remark.setVisible(!remark.getText().isEmpty());
         };
         if (editor != null) {
             var edit = new JButton("Edit Local Variables…");
@@ -57,7 +77,10 @@ public final class SnippetVariablesPanel extends JPanel {
         }
         add(header, BorderLayout.NORTH);
         addHierarchyListener(event -> {
-            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing()) refresh.run();
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing()) {
+                refresh.run();
+                shown.run();
+            }
         });
         refresh.run();
     }

@@ -121,9 +121,13 @@ Copies of built-in installers retain their specialized template type and inputs.
 ## Variables
 
 Use the **Snippet Variables** tab in application settings, the group or connection editor, or Manage Connection Tags to save plain-text values.
-Saved connection values win first, followed by the nearest ancestor group, ranked matching tags, the selected `.env`, and application values.
+Saved connection values win first, followed by the nearest ancestor group, ranked matching tags, the selected `.env`, the platform of the connection, and application values.
 An explicitly empty value wins at its scope.
 Temporary sessions use the built-in context, the selected `.env`, and application values.
+
+The platform comes from the tags of the saved profile and supplies `platform_` variables, listed in the `ref.snippet-variables` help topic.
+`OrganizationSettings.platform` ranks tags by where they are assigned before their depth in the tag hierarchy, and `PlatformCatalog` holds the values.
+The `platform_` prefix is not reserved.
 
 For local templates that expand variables, Audatty looks for `.env` next to the script and then checks up to five parents through the profile root.
 The first present file wins, including an empty file.

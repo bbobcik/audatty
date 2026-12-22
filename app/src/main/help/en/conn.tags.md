@@ -51,7 +51,7 @@ A tag can carry **Input Sequences**, **Notifications** and **Snippet Variables**
 A tag can also state the Linux **Platform** of its servers, such as Debian or the RHEL family.
 Set it with **New Tag…** or **Rename or Recolor…**, and add the **Version** of the release if you know it.
 Choosing a platform for a new tag suggests its name.
-The platform is stored with the tag and does not change any command or connection.
+Connections with the tag then get variables for their platform, see {topic:input.variables}.
 A platform that this Audatty version does not know is shown as **Unrecognized platform** and is kept until you choose another.
 
 ## If it fails

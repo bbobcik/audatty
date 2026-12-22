@@ -22,9 +22,28 @@ Use the **Snippet Variables** page of {menu:application.preferences}, of a group
 2. The closest group above it.
 3. The best matching tag.
 4. The `.env` file next to the snippet.
-5. The application setting.
+5. The platform of the connection.
+6. The application setting.
 
 An empty value also wins at its place.
+
+## Platform values
+
+A tag can state the Linux platform of its servers, see {topic:conn.tags}.
+Its connections then get variables such as `platform_ssh_unit`, which is `ssh` on Debian and `sshd` on the RHEL family.
+{topic:ref.snippet-variables} lists them.
+
+A connection has at most one platform.
+A tag on the connection, or a parent of that tag, comes before a tag on a group, and a closer group before a farther one.
+Among equals, Ubuntu comes before Debian, and a tag with a version before one without it.
+When the remaining tags still disagree, no platform applies and Audatty names them.
+
+The **Snippet Variables** page of a connection shows the platform, the tag it comes from and the source of each value.
+**Target Server Snippets** shows the platform of the session.
+The platform describes the saved connection, so after `ssh` to another host or inside a container it can be wrong.
+
+The values are the defaults of the distribution.
+Set a variable with the same name on the connection, group or tag where a server differs.
 
 ## In a template
 

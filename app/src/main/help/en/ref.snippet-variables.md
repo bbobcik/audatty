@@ -18,6 +18,36 @@ This page lists the built-in variables and the expressions that a snippet templa
 You cannot set these yourself, and names that start with `audatty_` are reserved.
 A template with an unknown `audatty_` name is rejected.
 
+## Platform variables
+
+A connection with a platform also gets these, see {topic:input.variables}.
+Unlike the built-in variables, you can set your own value for each of them.
+
+| Variable | Value |
+|---|---|
+| `platform_id` | `debian`, `ubuntu`, `rhel`, `fedora`, `suse`, `alpine` or `arch` |
+| `platform_family` | `debian`, `rhel`, `suse`, `alpine` or `arch` |
+| `platform_version` | The version from the tag |
+| `platform_service_manager` | `systemd`, `openrc`, `upstart` or `sysvinit` |
+| `platform_service_ctl` | The program that controls services |
+| `platform_ssh_unit` | The SSH server service |
+| `platform_cron_unit` | The cron service |
+| `platform_firewall_unit` | The default firewall service |
+| `platform_time_unit` | The default time synchronization service |
+| `platform_pkg` | The package manager |
+| `platform_pkg_install` | The command that installs packages, for use with `@R` |
+| `platform_pkg_refresh` | The command that refreshes the package lists, for use with `@R` |
+| `platform_admin_group` | The group whose members may use `sudo` |
+| `platform_auth_log` | The sign-in log file |
+| `platform_syslog` | The general system log file |
+| `platform_ca_dir` | The folder for additional CA certificates |
+| `platform_ca_bundle` | The combined CA certificate file |
+| `platform_ca_update` | The program that rebuilds the CA certificate file |
+
+A variable is not set where the platform has no usable default, such as a log file on a system that keeps only the journal.
+Without a version on the tag, or with one that Audatty does not know, only values that all supported releases share are set.
+A tag for an old release therefore needs its version.
+
 ## Expressions
 
 `name` stands for a variable and `text` for your own text.

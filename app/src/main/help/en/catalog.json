@@ -154,7 +154,9 @@
             "problem.NO_TAGS",
             "problem.NO_SAVED_TARGET",
             "problem.INVALID_TAG_PARENT",
-            "problem.TAG_REFERENCES_UNRESOLVED"
+            "problem.TAG_REFERENCES_UNRESOLVED",
+            "problem.PLATFORM_AMBIGUOUS",
+            "problem.PLATFORM_UNRECOGNIZED"
           ]
         },
         {

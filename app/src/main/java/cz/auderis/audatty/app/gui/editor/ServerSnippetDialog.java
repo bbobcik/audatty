@@ -5,8 +5,11 @@ import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.snippets.SnippetFailure;
 import cz.auderis.audatty.app.snippets.SnippetLibrary;
 import cz.auderis.audatty.app.snippets.SnippetShell;
+import cz.auderis.audatty.settings.PlatformChoice;
 import cz.auderis.audatty.ssh.SshEnrollmentKey;
 import net.miginfocom.swing.MigLayout;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -31,6 +34,8 @@ import java.util.function.Consumer;
 
 /** Picker for the profile-local server snippet library. */
 public final class ServerSnippetDialog {
+    private static final Logger log = LoggerFactory.getLogger(ServerSnippetDialog.class);
+
     @FunctionalInterface
     public interface ContextSource {
         ServerSnippets.Context capture() throws SnippetFailure;
@@ -45,6 +50,7 @@ public final class ServerSnippetDialog {
     private final JComboBox<SnippetShell> shells = new JComboBox<>(SnippetShell.values());
     private final JTextArea description = textArea(3);
     private final JLabel source = plainLabel("");
+    private final JTextArea platform = textArea(1);
     private final JTextArea status = textArea(4);
     private final JScrollPane statusPane = new JScrollPane(status, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
             JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
@@ -79,6 +85,7 @@ public final class ServerSnippetDialog {
         form.add(label("Snippet", snippets));
         form.add(snippets, "span, wrap");
         form.add(source, "span, wmin 0, wrap");
+        form.add(platform, "span, growx, wmin 0, wrap");
         form.add(description, "span, growx, wmin 0, wrap");
         form.add(keyLabel, "span 2, wmin 0");
         form.add(chooseKey, "wrap");
@@ -117,6 +124,7 @@ public final class ServerSnippetDialog {
         });
         chooseKey.addActionListener(event -> chooseKey());
         update();
+        showPlatform();
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
     }
@@ -130,6 +138,20 @@ public final class ServerSnippetDialog {
             return picker.result;
         } finally {
             picker.dialog.dispose();
+        }
+    }
+
+    /** Names the platform of the target session, so that the operator knows which values apply. */
+    private void showPlatform() {
+        platform.setVisible(false);
+        try {
+            var captured = context.capture();
+            if (captured == null || captured.platform().status() == PlatformChoice.Status.NONE) return;
+            platform.setText(captured.platform().text());
+            platform.setVisible(true);
+            captured.platform().report(log);
+        } catch (SnippetFailure unavailable) {
+            // Reviewing the snippet captures the session again and reports why it cannot be used.
         }
     }
 

@@ -120,6 +120,7 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Platform IDs are `debian`, `ubuntu`, `rhel`, `fedora`, `suse`, `alpine` and `arch`.
 - Versions are a major number for Debian, RHEL family and Fedora, year and month for Ubuntu, major and minor for Alpine, a major number or `tumbleweed` for SUSE, and none for Arch.
 - An unknown ID or malformed version loads and saves as written, and an older Audatty version drops the platform when it saves.
+- The platform supplies `platform_` snippet variables, which rank below saved connection, group and tag values and the `.env` file, and above application values.
 - Use Connections > Tags > Edit Selected Tags to tick the tags of the selected connections or groups.
 - The dialog shows current and inherited assignments, and nothing changes until you choose Save Tags.
 

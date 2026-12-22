@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.PlatformNotice;
 import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
 import cz.auderis.audatty.app.gui.connection.GroupNode;
 import cz.auderis.audatty.app.gui.connection.ServerNode;
@@ -11,6 +12,8 @@ import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ConfigurationTree;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;
 import cz.auderis.audatty.settings.GroupIdentity;
+import cz.auderis.audatty.settings.PlatformCatalog;
+import cz.auderis.audatty.settings.PlatformChoice;
 import cz.auderis.audatty.settings.ScopedInputSequences.Scope;
 import cz.auderis.audatty.settings.ScopedSnippetVariables;
 import cz.auderis.audatty.settings.VirtualServerOverlay;
@@ -41,6 +44,10 @@ final class DesktopSnippetVariables {
 
         Map<String, ScopedSnippetVariables.Effective> effective(ConfigurationTree tree, Map<String, String> dotenv) {
             return resolver(tree, identity(), groups(), importedValues(tree), dotenv);
+        }
+
+        PlatformChoice platform(ConfigurationTree tree) {
+            return tree.organization().platform(identity(), groups());
         }
 
         private List<GroupIdentity> groups() {
@@ -97,6 +104,7 @@ final class DesktopSnippetVariables {
         var key = session.sequenceProfile();
         Function<Map<String, String>, Map<String, ScopedSnippetVariables.Effective>> effective =
                 dotenv -> resolver(tree, null, List.of(), null, dotenv);
+        var platform = PlatformChoice.none();
         if (key != null) {
             var profile = new Profile(key, lookup.apply(key).orElseThrow(DesktopSnippetVariables::staleTarget));
             builtIns.put("audatty_connection_name", profile.server().profile().name());
@@ -104,11 +112,22 @@ final class DesktopSnippetVariables {
             var groups = profile.groups();
             var imported = profile.importedValues(tree);
             effective = dotenv -> resolver(tree, identity, groups, imported, dotenv);
+            platform = profile.platform(tree);
         }
         var variables = effective;
         return new ServerSnippets.Context(session.coordinator().shellTimeoutSettings(), builtIns, dotenv ->
                 variables.apply(dotenv).entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
-                        entry -> entry.getValue().value())));
+                        entry -> entry.getValue().value())), PlatformNotice.describe(platform, tree.organization()));
+    }
+
+    /** The source of an effective value as the variable list names it. */
+    static String source(ScopedSnippetVariables.Effective effective, Map<Scope, String> scopeLabels,
+                         PlatformChoice platform) {
+        return switch (effective.origin()) {
+            case SCOPE -> scopeLabels.getOrDefault(effective.scope(), effective.scope().id());
+            case DOTENV -> ".env";
+            case PLATFORM -> "Platform · " + PlatformCatalog.label(platform.platform());
+        };
     }
 
     static Map<Scope, String> scopeLabels(Profile profile, ConfigurationTree tree) {

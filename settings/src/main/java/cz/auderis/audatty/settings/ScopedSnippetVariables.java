@@ -21,8 +21,11 @@ public record ScopedSnippetVariables(List<Layer> layers) {
         }
     }
 
-    /** A null scope denotes an ephemeral dotenv value. */
-    public record Effective(String value, Scope scope) {}
+    /** Where an effective value comes from. */
+    public enum Origin { SCOPE, DOTENV, PLATFORM }
+
+    /** The scope is present only for {@link Origin#SCOPE}. */
+    public record Effective(String value, Origin origin, Scope scope) {}
 
     public ScopedSnippetVariables {
         layers = layers == null ? List.of() : List.copyOf(layers);
@@ -58,18 +61,25 @@ public record ScopedSnippetVariables(List<Layer> layers) {
         return new ScopedSnippetVariables(updated);
     }
 
+    /**
+     * The values of a connection, each from the first source that has it.
+     * The order is connection, group, tag, dotenv file, platform of the connection and application.
+     */
     public Map<String, Effective> resolve(ProfileIdentity profile, List<GroupIdentity> groups, OrganizationSettings organization,
                                           Map<String, String> imported, Map<String, String> dotenv) {
         var effective = new LinkedHashMap<String, Effective>();
         for (Scope scope : ScopedInputSequences.rankedScopes(profile, groups, organization)) {
-            if (scope.kind() == ScopedInputSequences.Kind.APPLICATION) contribute(effective, dotenv, null);
+            if (scope.kind() == ScopedInputSequences.Kind.APPLICATION) {
+                contribute(effective, dotenv, Origin.DOTENV, null);
+                contribute(effective, organization.platform(profile, groups).values(), Origin.PLATFORM, null);
+            }
             var values = imported != null && scope.kind() == ScopedInputSequences.Kind.CONNECTION ? imported : values(scope);
-            contribute(effective, values, scope);
+            contribute(effective, values, Origin.SCOPE, scope);
         }
         return Map.copyOf(effective);
     }
 
-    private static void contribute(Map<String, Effective> result, Map<String, String> values, Scope scope) {
-        values.forEach((key, value) -> result.putIfAbsent(key, new Effective(value, scope)));
+    private static void contribute(Map<String, Effective> result, Map<String, String> values, Origin origin, Scope scope) {
+        values.forEach((key, value) -> result.putIfAbsent(key, new Effective(value, origin, scope)));
     }
 }

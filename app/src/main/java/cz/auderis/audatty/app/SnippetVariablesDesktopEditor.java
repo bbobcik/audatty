@@ -1,14 +1,20 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.PlatformNotice;
 import cz.auderis.audatty.app.gui.config.SnippetVariablesPanel;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ConfigurationTree;
+import cz.auderis.audatty.settings.PlatformCatalog;
+import cz.auderis.audatty.settings.ScopedInputSequences;
 import cz.auderis.audatty.settings.ScopedInputSequences.Scope;
 import java.awt.Component;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Connects a local variable editor to the existing settings transaction. */
 final class SnippetVariablesDesktopEditor {
@@ -21,6 +27,8 @@ final class SnippetVariablesDesktopEditor {
     interface Problem {
         void show(Component owner, String operation, String reason, String recovery);
     }
+
+    private static final Logger log = LoggerFactory.getLogger(SnippetVariablesDesktopEditor.class);
 
     private SnippetVariablesDesktopEditor() {}
 
@@ -54,16 +62,46 @@ final class SnippetVariablesDesktopEditor {
                 problem.show(owner, "Save snippet variables", "INVALID_SNIPPET_VARIABLE", recovery);
             }
         };
+        if (selectedProfile == null) {
+            return new SnippetVariablesPanel(writable ? editor : null,
+                    () -> scopeRows(settings.get().configurationTree(), scope, label, editor.values()),
+                    "Variables saved at this scope");
+        }
         return new SnippetVariablesPanel(writable ? editor : null, () -> {
-            if (selectedProfile == null) return editor.values().entrySet().stream().sorted(Map.Entry.comparingByKey())
-                    .map(entry -> new SnippetVariablesPanel.Row(entry.getKey(), entry.getValue(), label)).toList();
             var profile = selectedProfile.get();
             if (profile == null) return List.of();
             var tree = settings.get().configurationTree();
             var labels = DesktopSnippetVariables.scopeLabels(profile, tree);
+            var platform = profile.platform(tree);
             return profile.effective(tree, Map.of()).entrySet().stream().sorted(Map.Entry.comparingByKey())
                     .map(entry -> new SnippetVariablesPanel.Row(entry.getKey(), entry.getValue().value(),
-                            labels.getOrDefault(entry.getValue().scope(), entry.getValue().scope().id()))).toList();
-        }, selectedProfile == null ? "Variables saved at this scope" : "Effective saved variables");
+                            DesktopSnippetVariables.source(entry.getValue(), labels, platform))).toList();
+        }, "Effective variables", () -> {
+            var profile = selectedProfile.get();
+            if (profile == null) return "";
+            var tree = settings.get().configurationTree();
+            return PlatformNotice.describe(profile.platform(tree), tree.organization()).text();
+        }, () -> {
+            var profile = selectedProfile.get();
+            if (profile == null) return;
+            var tree = settings.get().configurationTree();
+            PlatformNotice.describe(profile.platform(tree), tree.organization()).report(log);
+        });
+    }
+
+    /** The values saved at one scope, and for a tag also those that its platform supplies. */
+    private static List<SnippetVariablesPanel.Row> scopeRows(ConfigurationTree tree, Scope scope, String label,
+                                                             Map<String, String> saved) {
+        var rows = new TreeMap<String, SnippetVariablesPanel.Row>();
+        if (scope.kind() == ScopedInputSequences.Kind.TAG) {
+            tree.organization().tags().stream().filter(tag -> tag.id().equals(scope.id()) && tag.platform() != null)
+                    .findFirst().ifPresent(tag -> {
+                        var source = "Platform · " + PlatformCatalog.label(tag.platform());
+                        PlatformCatalog.values(tag.platform()).forEach((key, value) ->
+                                rows.put(key, new SnippetVariablesPanel.Row(key, value, source)));
+                    });
+        }
+        saved.forEach((key, value) -> rows.put(key, new SnippetVariablesPanel.Row(key, value, label)));
+        return List.copyOf(rows.values());
     }
 }

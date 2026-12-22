@@ -1,9 +1,11 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.PlatformNotice;
 import cz.auderis.audatty.app.gui.editor.ServerSnippetDialog;
 import cz.auderis.audatty.app.gui.editor.ServerSnippets;
 import cz.auderis.audatty.app.snippets.SnippetLibrary;
 import cz.auderis.audatty.app.snippets.SnippetShell;
+import cz.auderis.audatty.settings.PlatformChoice;
 import cz.auderis.audatty.settings.ShellTimeoutSettings;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -30,7 +32,8 @@ class ServerSnippetDialogAcceptanceTest {
     @Test
     void showsSelectedTemplateAndExpandsPreviewWhenResized() throws Exception {
         var rendered = new AtomicReference<String>();
-        var context = new ServerSnippets.Context(ShellTimeoutSettings.defaults(), Map.of(), values -> values);
+        var context = new ServerSnippets.Context(ShellTimeoutSettings.defaults(), Map.of(), values -> values,
+                new PlatformNotice(PlatformChoice.Status.RESOLVED, "Platform: Debian 12 · tag Web", null, null));
         SwingUtilities.invokeLater(() -> rendered.set(ServerSnippetDialog.choose(null, "fixture@host",
                 ServerSnippets.Task.SHELL_INTEGRATION, new SnippetLibrary(profile), () -> context,
                 failure -> {}, key -> {})));
@@ -38,6 +41,9 @@ class ServerSnippetDialogAcceptanceTest {
         var dialog = edt(ServerSnippetDialogAcceptanceTest::picker);
         try {
             await(() -> preview(dialog) != null && preview(dialog).getText().contains("AudaTTY integration"));
+            assertThat(edt(() -> children(dialog).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
+                    .filter(area -> area.isVisible() && area.getText().equals("Platform: Debian 12 · tag Web")).count()))
+                    .isOne();
             int before = edt(() -> preview(dialog).getParent().getHeight());
             edt(() -> {
                 dialog.setSize(dialog.getWidth() + 200, dialog.getHeight() + 200);

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.editor;
 
+import cz.auderis.audatty.app.diagnostics.PlatformNotice;
 import cz.auderis.audatty.settings.ShellTimeoutSettings;
 import cz.auderis.audatty.app.snippets.SnippetEnv;
 import cz.auderis.audatty.app.snippets.SnippetExpressions;
@@ -38,8 +39,14 @@ public final class ServerSnippets {
             "audatty_connection_name", "audatty_host", "audatty_port", "audatty_username", "audatty_environment");
 
     public record Context(ShellTimeoutSettings timeout, Map<String, String> builtIns,
-                          Function<Map<String, String>, Map<String, String>> resolveVariables) {
+                          Function<Map<String, String>, Map<String, String>> resolveVariables, PlatformNotice platform) {
         public Context { builtIns = Map.copyOf(builtIns); }
+
+        /** A context without a platform. */
+        public Context(ShellTimeoutSettings timeout, Map<String, String> builtIns,
+                       Function<Map<String, String>, Map<String, String>> resolveVariables) {
+            this(timeout, builtIns, resolveVariables, PlatformNotice.NONE);
+        }
     }
 
     private ServerSnippets() {}
