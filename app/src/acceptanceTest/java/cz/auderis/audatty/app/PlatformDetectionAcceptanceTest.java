@@ -9,17 +9,17 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import javax.swing.JDialog;
-import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import java.io.InterruptedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,7 +27,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PlatformDetectionAcceptanceTest {
     @TempDir Path home;
 
-    private enum Run { APPLY, CANCEL_REVIEW, PROFILE_CHANGED, UNSUPPORTED, UNREACHABLE, CANCEL_PROBE }
+    /** Each run states the reasons and recovery texts that it logs, and the operator sees the same recovery texts. */
+    private enum Run {
+        APPLY, CANCEL_REVIEW, CANCEL_PROBE,
+        PROFILE_CHANGED("PLATFORM_TARGET_CHANGED",
+                "The connection or its tags changed, so nothing was saved. Run the detection again."),
+        UNSUPPORTED("PLATFORM_NOT_SUPPORTED",
+                "This distribution is not supported. Choose the closest platform by hand, or set the variables yourself."),
+        UNREACHABLE("ConnectException",
+                "The connection could not be opened. Check the configured port, the service, and network or VPN access, then retry.",
+                "PLATFORM_DETECTION_FAILED",
+                "The platform could not be detected. Check that the profile can connect, or choose the platform by hand.");
+
+        private final List<String> logged = new ArrayList<>();
+        private final List<String> recoveries = new ArrayList<>();
+
+        Run(String... reasonsAndRecoveries) {
+            for (int i = 0; i < reasonsAndRecoveries.length; i += 2) {
+                recoveries.add(reasonsAndRecoveries[i + 1]);
+                logged.add("Detect platform failed reason=" + reasonsAndRecoveries[i] + ". " + reasonsAndRecoveries[i + 1]);
+            }
+        }
+    }
 
     @ParameterizedTest
     @EnumSource(Run.class)
@@ -55,7 +76,7 @@ class PlatformDetectionAcceptanceTest {
                         Map.of("release", release));
             }
         };
-        try (var app = GuiWorkspaceFixture.probing(home, (parameters, size, listener) -> {
+        try (var log = new CapturedLog(); var app = GuiWorkspaceFixture.probing(home, (parameters, size, listener) -> {
             throw new java.io.IOException("No shell is opened");
         }, probes)) {
             var before = Files.readString(app.settingsFile);
@@ -72,15 +93,14 @@ class PlatformDetectionAcceptanceTest {
                 }
                 case UNSUPPORTED, UNREACHABLE -> {
                     var manual = offering(app, "Manage Tags…");
-                    assertThat(edt(() -> labels(manual))).contains(run == Run.UNSUPPORTED
-                            ? new String[]{"linuxmint 22", "not supported"}
-                            : new String[]{"The connection could not be opened", "could not be detected"});
+                    assertThat(edt(() -> labelText(manual))).contains(run.recoveries);
+                    if (run == Run.UNSUPPORTED) assertThat(edt(() -> labelText(manual))).contains("linuxmint 22");
                     app.answer(manual, "Close");
                     await(() -> !manual.isShowing());
                 }
                 default -> {
                     var review = offering(app, "Apply Platform");
-                    assertThat(edt(() -> labels(review))).contains("Gateway", "Current platform: none",
+                    assertThat(edt(() -> labelText(review))).contains("Gateway", "Current platform: none",
                             "Detected: Debian 12", "Create the tag “Debian 12”");
                     if (run == Run.PROFILE_CHANGED) app.replaceFixtureHost("gateway");
                     app.answer(review, run == Run.CANCEL_REVIEW ? "Cancel" : "Apply Platform");
@@ -95,11 +115,13 @@ class PlatformDetectionAcceptanceTest {
             } else {
                 if (run == Run.PROFILE_CHANGED) {
                     var problem = app.dialog("Detect platform");
+                    assertThat(edt(() -> labelText(problem))).contains(run.recoveries);
                     app.answer(problem, "OK");
                     await(() -> !problem.isShowing());
                 }
                 assertThat(Files.readString(app.settingsFile)).isEqualTo(before);
             }
+            assertThat(log.failures("Detect platform")).isEqualTo(run.logged);
         }
     }
 
@@ -112,11 +134,6 @@ class PlatformDetectionAcceptanceTest {
         return Arrays.stream(app.frame.getOwnedWindows()).filter(JDialog.class::isInstance).map(JDialog.class::cast)
                 .filter(dialog -> dialog.isShowing() && buttons(dialog).anyMatch(item -> button.equals(item.getText())))
                 .findFirst().orElse(null);
-    }
-
-    private static String labels(JDialog dialog) {
-        return children(dialog).filter(JLabel.class::isInstance).map(JLabel.class::cast).map(JLabel::getText)
-                .filter(java.util.Objects::nonNull).collect(Collectors.joining("\n"));
     }
 
     private static String read(Path file) {

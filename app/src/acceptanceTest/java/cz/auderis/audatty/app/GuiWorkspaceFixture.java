@@ -16,6 +16,7 @@ import cz.auderis.audatty.ssh.SftpTransferService;
 import javax.swing.AbstractButton;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.SwingUtilities;
@@ -199,6 +200,12 @@ final class GuiWorkspaceFixture implements AutoCloseable {
             }
         }
         return null;
+    }
+
+    /** The label texts of a dialog as one line, because an option pane wraps a long message into several labels. */
+    static String labelText(JDialog dialog) {
+        return children(dialog).filter(JLabel.class::isInstance).map(label -> ((JLabel) label).getText())
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining(" ")).replaceAll("\\s+", " ");
     }
 
     static void await(BooleanSupplier condition) throws InterruptedException {

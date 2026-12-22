@@ -15,6 +15,7 @@ import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -139,10 +140,9 @@ class InputSequenceDraftAcceptanceTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldExpandVariablesBeforeReviewOrStopBeforeAsking(boolean set) throws Exception {
-        platformValues = set ? Map.of("platform_ssh_unit", "ssh") : Map.of();
+    @Test
+    void shouldExpandVariablesBeforeReview() throws Exception {
+        platformValues = Map.of("platform_ssh_unit", "ssh");
         var writes = new ConcurrentLinkedQueue<String>();
         try (var app = fixture(writes)) {
             app.open("gateway");
@@ -150,26 +150,45 @@ class InputSequenceDraftAcceptanceTest {
             var dialog = edt(() -> open(app, InputSequenceDraftAcceptanceTest::defaultCatalog));
             edt(() -> text(dialog).setText("systemctl status @@{platform_ssh_unit}@@ ${word:option}"));
             SwingUtilities.invokeLater(() -> button(dialog, "Send").doClick(0));
-            if (set) {
-                await(() -> showingDialog(dialog, "Procedure Parameter") != null);
-                var parameter = edt(() -> showingDialog(dialog, "Procedure Parameter"));
-                edt(() -> children(parameter).filter(JTextField.class::isInstance).map(JTextField.class::cast)
-                        .findFirst().orElseThrow().setText("fixture"));
-                app.answer(parameter, "OK");
-                await(() -> review(dialog) != null);
-                var review = edt(() -> review(dialog));
-                assertThat(edt(() -> text(review).getText()))
-                        .contains("Platform: Debian 12 · tag web", "systemctl status 'ssh' fixture");
-                app.answer(review, "Send");
-                await(() -> !writes.isEmpty());
-                assertThat(writes).containsExactly("systemctl status 'ssh' fixture");
-            } else {
-                await(() -> showingDialog(dialog, "Send Input Sequence") != null);
-                var warning = edt(() -> showingDialog(dialog, "Send Input Sequence"));
-                assertThat(edt(() -> showingDialog(dialog, "Procedure Parameter"))).isNull();
-                app.answer(warning, "OK");
-                assertThat(writes).isEmpty();
-            }
+            await(() -> showingDialog(dialog, "Procedure Parameter") != null);
+            var parameter = edt(() -> showingDialog(dialog, "Procedure Parameter"));
+            edt(() -> children(parameter).filter(JTextField.class::isInstance).map(JTextField.class::cast)
+                    .findFirst().orElseThrow().setText("fixture"));
+            app.answer(parameter, "OK");
+            await(() -> review(dialog) != null);
+            var review = edt(() -> review(dialog));
+            assertThat(edt(() -> text(review).getText()))
+                    .contains("Platform: Debian 12 · tag web", "systemctl status 'ssh' fixture");
+            app.answer(review, "Send");
+            await(() -> !writes.isEmpty());
+            assertThat(writes).containsExactly("systemctl status 'ssh' fixture");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', textBlock = """
+            @@{platform_ssh_unit}@@; SEQUENCE_VARIABLE_UNSET; Set platform_ssh_unit on the connection, group or tag, give a tag of the connection a platform, or give the sequence a default with @@{platform_ssh_unit:-text}@@.
+            @@{audatty_host@R}@@;    RAW_BUILT_IN_VARIABLE;   Remove @R from the built-in variable audatty_host and review again.
+            """)
+    void shouldStopBeforeAskingAndLogTheShownRecovery(String expression, String reason, String recovery) throws Exception {
+        platformValues = Map.of("service_name", "private-value");
+        var writes = new ConcurrentLinkedQueue<String>();
+        try (var log = new CapturedLog(); var app = fixture(writes)) {
+            app.open("gateway");
+            await(() -> app.sessions().anyMatch(node -> node.status().connectionState() == SshConnectionState.CONNECTED));
+            var dialog = edt(() -> open(app, InputSequenceDraftAcceptanceTest::defaultCatalog));
+            edt(() -> text(dialog).setText("systemctl status @@{service_name}@@ " + expression + " ${word:option}"));
+            SwingUtilities.invokeLater(() -> button(dialog, "Send").doClick(0));
+            await(() -> showingDialog(dialog, "Send Input Sequence") != null);
+            var warning = edt(() -> showingDialog(dialog, "Send Input Sequence"));
+
+            assertThat(edt(() -> showingDialog(dialog, "Procedure Parameter"))).isNull();
+            assertThat(edt(() -> labelText(warning))).contains(recovery);
+            // The whole entry is compared, so it holds neither the command nor a variable value.
+            assertThat(log.failures("Send input sequence"))
+                    .containsExactly("Send input sequence failed reason=" + reason + ". " + recovery);
+            app.answer(warning, "OK");
+            assertThat(writes).isEmpty();
         }
     }
 
