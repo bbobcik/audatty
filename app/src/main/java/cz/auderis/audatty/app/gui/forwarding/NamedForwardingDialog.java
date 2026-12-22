@@ -82,7 +82,9 @@ public final class NamedForwardingDialog {
         });
         stop.addActionListener(event -> {
             var selected = list.getSelectedValue();
-            if (selected != null) {
+            if (selected != null && ResizableOptionPane.confirm(dialog,
+                    "Stop this tunnel?\nConnections through it are closed.\n" + selected.key(),
+                    "Stop Tunnel", "Stop Tunnel", JOptionPane.WARNING_MESSAGE)) {
                 manager.stop(selected.key());
             }
         });
@@ -128,14 +130,29 @@ public final class NamedForwardingDialog {
                 }
             }
         });
-        var controls = new JPanel(new MigLayout("insets 8, fillx", "[grow][][][]"));
-        controls.add(rules, "growx");
-        controls.add(start);
-        controls.add(stop);
-        controls.add(browse, "wrap");
-        controls.add(status, "span 4");
+        var controls = new JPanel(new MigLayout("insets 8, fillx", "[][grow][]"));
+        var ruleLabel = new JLabel("Rule");
+        ruleLabel.setLabelFor(rules);
+        var listLabel = new JLabel("Tunnels");
+        listLabel.setLabelFor(list);
+        controls.add(ruleLabel);
+        controls.add(rules, "growx, wmin 0");
+        controls.add(start, "wrap");
+        controls.add(status, "span 3, wmin 0, wrap");
+        controls.add(listLabel);
+        // Commands that act on a running tunnel sit under the list that selects it.
+        var close = new JButton("Close");
+        close.addActionListener(event -> dialog.dispose());
+        var actions = new JPanel(new MigLayout("insets 8, fillx", "[][][grow][]"));
+        actions.add(stop);
+        actions.add(browse);
+        actions.add(close, "skip 1, right");
         dialog.add(controls, BorderLayout.NORTH);
         dialog.add(new JScrollPane(list), BorderLayout.CENTER);
+        dialog.add(actions, BorderLayout.SOUTH);
+        dialog.getRootPane().registerKeyboardAction(event -> dialog.dispose(),
+                javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
+                javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
         dialog.addWindowListener(new WindowAdapter() {
             @Override public void windowOpened(WindowEvent event) { timer.start(); }
             @Override public void windowClosed(WindowEvent event) { timer.stop(); }

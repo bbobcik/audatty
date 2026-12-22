@@ -4,10 +4,17 @@ import cz.auderis.audatty.app.session.CommandRanges;
 import cz.auderis.audatty.terminal.core.TerminalTextMatch;
 import net.miginfocom.swing.MigLayout;
 
+import javax.swing.AbstractAction;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
+import javax.swing.KeyStroke;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -131,15 +138,34 @@ public final class SessionSearchDialog {
         commands.addActionListener(event -> invalidate.run());
         find.addActionListener(event -> search.run());
         query.addActionListener(event -> search.run());
-        var view = new JPanel(new MigLayout("insets 10, fill", "[0,grow,fill][][]", "[][][grow][]"));
+        var close = new JButton("Close");
+        close.addActionListener(event -> dialog.dispose());
+        list.getAccessibleContext().setAccessibleName("Search results");
+        // Enter and double-click on a result do what Show Location does.
+        list.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "showLocation");
+        list.getActionMap().put("showLocation", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent event) { open.doClick(0); }
+        });
+        list.addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent event) {
+                int index = list.locationToIndex(event.getPoint());
+                if (event.getClickCount() == 2 && index >= 0 && list.getCellBounds(index, index).contains(event.getPoint())) {
+                    open.doClick(0);
+                }
+            }
+        });
+        var view = new JPanel(new MigLayout("insets 10, fill", "[0,grow,fill][]", "[][][grow][][]"));
         view.add(query, "growx");
-        view.add(find);
-        view.add(open, "wrap");
-        view.add(commands, "span 3, split 2");
+        view.add(find, "wrap");
+        view.add(commands, "span 2, split 2");
         view.add(failures, "wrap");
-        view.add(new JScrollPane(list), "span 3, grow, w 660, hmin 180, wrap");
-        view.add(status, "span 3, growx, wmin 0");
+        view.add(new JScrollPane(list), "span 2, grow, w 660, hmin 180, wrap");
+        view.add(status, "span 2, growx, wmin 0, wrap");
+        view.add(open, "span 2, split 2, right");
+        view.add(close);
         dialog.setContentPane(view);
+        dialog.getRootPane().registerKeyboardAction(event -> dialog.dispose(),
+                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         dialog.pack();
         dialog.setLocationRelativeTo(owner);

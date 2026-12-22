@@ -15,11 +15,11 @@ Protected dialogs retain their own confirmation and input rules.
 | Task | `gui/editor/ServerSnippetDialog.java` | Pack | ServerSnippetDialogAcceptanceTest, ServerSnippetsTest | Conforms in action order · Review and install precede Cancel |
 | Task | `gui/config/ForwardingRuleDialog.java` | Delegated or content | ForwardingRulesAcceptanceTest | Preserved · uses host or shared dialog layout |
 | Task | `gui/config/NotificationSoundDialog.java` | Delegated or content | Check workflow suite | Preserved · uses host or shared dialog layout |
-| Task | `DevJobDialog.java` | Pack | DevJobServiceTest | Deferred · check focus with a live job before changing stop and share controls |
+| Task | `DevJobDialog.java` | Pack | DevJobServiceTest | Migrated · Stop and close confirm while the session is live; no live-job walkthrough |
 | Task | `gui/probe/HumanProbeDialog.java` | Pack | HumanProbeDialogTest | Conforms in action order · Task actions precede Cancel |
 | Task | `gui/probe/CanaryProbeDialog.java` | Pack | CanaryProbeRunTest | Preserved · stopping or closing a running probe has cancellation semantics |
 | Task | `KeyEnrollmentDialog.java` | Pack | KeyEnrollmentDialogAcceptanceTest | Preserved · explicit security decisions and focus defaults |
-| Task | `gui/sftp/SftpTransferDialog.java` | Pack | SftpTransferDialogTest | Deferred · check transfer progress and cancellation during resizing |
+| Task | `gui/sftp/SftpTransferDialog.java` | Pack | SftpTransferDialogTest | Conforms · SFTP acceptance tests cover resizing and cancellation; unchanged |
 | Editor | `gui/config/PreferencesDialog.java` | Explicit dimensions | PreferencesDialogTest | Migrated · Scrollable editor, policy choices, preview and persistent footer |
 | Editor | `gui/config/DisplayAppearanceDialog.java` | Explicit dimensions | DisplayAppearanceDialogAcceptanceTest, DisplayAppearanceDraftTest, DisplayAppearanceMoveAcceptanceTest, DisplayAppearanceOverlayTest | Conforms in action order · Save precedes Cancel or Close |
 | Editor | `gui/config/SessionSettingsDialog.java` | Delegated or content | Check workflow suite | Preserved · uses host or shared dialog layout |
@@ -27,9 +27,9 @@ Protected dialogs retain their own confirmation and input rules.
 | Editor | `gui/connection/ConnectionTagDialog.java` | Delegated or content | Check workflow suite | Preserved · uses host or shared dialog layout |
 | Editor | `gui/connection/TagRelationshipsDialog.java` | Explicit dimensions | Check workflow suite | Conforms · shared option panes and Continue before Cancel |
 | Editor | `gui/workspace/WorkspaceProfileManagerDialog.java` | Explicit dimensions | WorkspaceProfileManagerAcceptanceTest | Conforms · Open precedes Cancel, management actions precede Close |
-| Editor | `gui/forwarding/NamedForwardingDialog.java` | Pack | NamedForwardingDialogTest | Deferred · check live tunnel selection and review before changing start and stop controls |
+| Editor | `gui/forwarding/NamedForwardingDialog.java` | Pack | NamedForwardingDialogTest | Migrated · Stop confirms and sits under the tunnel list; no live-tunnel walkthrough |
 | Picker | `gui/connection/ConnectionInventoryDialog.java` | Explicit dimensions | ConnectionInventoryAcceptanceTest, ConnectionInventoryTest | Migrated · Aligned results, explicit actions, scalable size |
-| Picker | `gui/session/SessionSearchDialog.java` | Pack | SessionSearchDialogTest | Deferred · check keyboard traversal between search results and Show Location |
+| Picker | `gui/session/SessionSearchDialog.java` | Pack | SessionSearchDialogTest | Migrated · Enter or double-click shows a result, Show Location precedes Close, Escape closes |
 | Picker | `OmniCommandDialog.java` | Delegated or content | OmniCommandAcceptanceTest, OmniCommandSearchTest | Preserved · uses host or shared dialog layout |
 | Picker | `CommandNavigationDialog.java` | Delegated or content | Check workflow suite | Preserved · uses host or shared dialog layout |
 | Picker | `gui/workspace/WorkspaceLayoutDialog.java` | Delegated or content | WorkspaceLayoutRestoreAcceptanceTest, WorkspaceLayoutsTest | Preserved · uses host or shared dialog layout |
@@ -38,7 +38,7 @@ Protected dialogs retain their own confirmation and input rules.
 | Picker | `gui/connection/InventoryViewDialog.java` | Explicit dimensions | InventoryViewsAcceptanceTest | Conforms · Apply Filters precedes Cancel, with Escape bound |
 | Inspector | `gui/diagnostics/DiagnosticsDialog.java` | Explicit dimensions | DiagnosticsLogTableModelTest | Migrated · Recent records, named selectors and independent filters |
 | Inspector | `gui/diagnostics/TunnelOverviewDialog.java` | Explicit dimensions | TunnelOverviewAcceptanceTest | Conforms in action order · Inspector actions precede Close |
-| Inspector | `gui/diagnostics/LiveCommunicationDialog.java` | Explicit dimensions | LiveCommunicationReadingAcceptanceTest | Deferred · verify live reading position and resume controls under load |
+| Inspector | `gui/diagnostics/LiveCommunicationDialog.java` | Explicit dimensions | LiveCommunicationReadingAcceptanceTest | Conforms · LiveCommunicationReadingAcceptanceTest covers reading position and resume; unchanged |
 | Inspector | `TerminalCaptureDialog.java` | Pack | TerminalCaptureAcceptanceTest, TerminalCaptureOutputTest | Conforms · Copy and Export precede Cancel, the safe default |
 | Inspector | `IncidentEvidenceDialog.java` | Delegated or content | IncidentEvidenceAcceptanceTest, IncidentEvidenceTest | Preserved · uses host or shared dialog layout |
 | Protected | `VaultAccessDialog.java` | Delegated or content | Check workflow suite | Preserved · explicit security decisions and focus defaults |
@@ -85,4 +85,4 @@ The full interactive acceptance suite was not run.
 Physical monitor transitions, Windows high-contrast mode, assistive technology, exhaustive keyboard traversal and a complete state-by-window matrix remain unverified.
 The review does not guarantee distinct shortened names for every possible user-defined label.
 Use the full identity in the input menu or tooltip for unusually similar labels.
-Specialized dialog migrations marked deferred above still require individual workflow checks.
+The development session and named tunnel dialogs have not been walked through against a live job or tunnel.

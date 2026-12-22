@@ -158,6 +158,11 @@ final class DevJobService implements DevJobAccess {
                 : active.target.parameters().host() + " · " + active.latest().reasonCode();
     }
 
+    /** Whether stopping the instance would still end a remote session. */
+    synchronized boolean operatorStoppable(String instanceId) {
+        return active != null && active.id.equals(instanceId) && !active.closed && !active.stopping;
+    }
+
     synchronized void operatorStop(String instanceId) {
         if (active != null && active.id.equals(instanceId)) requestStop(active);
     }
