@@ -23,6 +23,10 @@ A precise styled clone therefore needs either a reusable renderer extraction or 
 Implement presentation mode in subphases.
 The first subphase provides an inert text mirror of the selected active terminal.
 The mirror uses the selected terminal's visible text, font family, theme colors, and a larger font size.
+The grid is centred in the window on a matte shaded from the terminal theme.
+After the presenter resizes the window, or the source grid changes, the window shrinks around the grid.
+The shrinking never exceeds the size the presenter chose and leaves maximized and tiled windows alone.
+The source terminal is never resized.
 It refreshes periodically and does not send input to the session.
 
 Exact styled cell rendering, transient screenshots, and graphic annotation are deferred.

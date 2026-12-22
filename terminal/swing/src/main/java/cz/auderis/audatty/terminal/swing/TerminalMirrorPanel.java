@@ -3,6 +3,7 @@ package cz.auderis.audatty.terminal.swing;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 
 import javax.swing.JComponent;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -25,6 +26,7 @@ public final class TerminalMirrorPanel extends JComponent {
     private static final long serialVersionUID = 1L;
     private static final int MIN_FONT_SIZE = 1;
     private static final int MAX_FONT_SIZE = 512;
+    private static final double MATTE_SHADE = 0.12;
 
     private final transient TerminalScreen source;
     private transient TerminalPanelPreferences preferences;
@@ -82,11 +84,32 @@ public final class TerminalMirrorPanel extends JComponent {
             int height = (int) Math.round(getHeight() * scale);
             TerminalScreenPainter.applyFontRendering(graphics2d, preferences.fontRendering());
             int size = fit(width, height, scale, MAX_FONT_SIZE, graphics2d::getFontMetrics);
-            TerminalScreenPainter.paint(graphics2d, source, preferences, preferences.font().deriveFont((float) size),
-                    width, height, null, cursorVisible, false, 0, scale);
+            Font font = preferences.font().deriveFont((float) size);
+            Dimension grid = gridPixels(graphics2d.getFontMetrics(font), scale);
+            int gridWidth = Math.min(width, grid.width);
+            int gridHeight = Math.min(height, grid.height);
+            // The window rarely has the terminal's proportions, so frame the centred grid with a matte.
+            graphics2d.setColor(matteColor());
+            graphics2d.fillRect(0, 0, width, height);
+            graphics2d.translate((width - gridWidth) / 2, (height - gridHeight) / 2);
+            TerminalScreenPainter.paint(graphics2d, source, preferences, font,
+                    gridWidth, gridHeight, null, cursorVisible, false, 0, scale);
         } finally {
             graphics2d.dispose();
         }
+    }
+
+    /** A shade of the terminal background that stays distinct from it in dark and light themes. */
+    Color matteColor() {
+        Color background = preferences.theme().background();
+        Color foreground = preferences.theme().foreground();
+        return new Color(shade(background.getRed(), foreground.getRed()),
+                shade(background.getGreen(), foreground.getGreen()),
+                shade(background.getBlue(), foreground.getBlue()));
+    }
+
+    private static int shade(int background, int foreground) {
+        return (int) Math.round(background + (foreground - background) * MATTE_SHADE);
     }
 
     Font presentationFont() {
@@ -103,20 +126,38 @@ public final class TerminalMirrorPanel extends JComponent {
 
     /** Choose an initial window content size with a larger font and no unused rows or columns. */
     public Dimension preferredGridSize(Dimension limit) {
+        return gridSize(limit, (int) Math.round(preferences.font().getSize2D() * 1.25 * displayScale()));
+    }
+
+    /** The space the grid occupies at the largest font that fits, so a window can shrink around it. */
+    public Dimension fittedGridSize(Dimension available) {
+        return gridSize(available, MAX_FONT_SIZE);
+    }
+
+    private double displayScale() {
         var config = getGraphicsConfiguration();
-        double scale = config == null ? 1 : config.getDefaultTransform().getScaleX();
+        return config == null ? 1 : config.getDefaultTransform().getScaleX();
+    }
+
+    private Dimension gridSize(Dimension limit, int maximumFontSize) {
+        double scale = displayScale();
         var probe = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB).createGraphics();
         try {
             TerminalScreenPainter.applyFontRendering(probe, preferences.fontRendering());
-            int target = Math.min(MAX_FONT_SIZE, (int) Math.round(preferences.font().getSize2D() * 1.25 * scale));
+            int target = Math.min(MAX_FONT_SIZE, maximumFontSize);
             int size = fit((int) (limit.width * scale), (int) (limit.height * scale), scale, target, probe::getFontMetrics);
             var metrics = probe.getFontMetrics(preferences.font().deriveFont((float) size));
-            int margins = 2 * (int) Math.round(TerminalScreenPainter.contentInset(preferences) * scale);
-            return new Dimension((int) Math.ceil((metrics.charWidth('W') * source.size().columns() + margins) / scale),
-                    (int) Math.ceil((metrics.getHeight() * source.size().rows() + margins) / scale));
+            var pixels = gridPixels(metrics, scale);
+            return new Dimension((int) Math.ceil(pixels.width / scale), (int) Math.ceil(pixels.height / scale));
         } finally {
             probe.dispose();
         }
+    }
+
+    private Dimension gridPixels(FontMetrics metrics, double scale) {
+        int margins = 2 * (int) Math.round(TerminalScreenPainter.contentInset(preferences) * scale);
+        return new Dimension(Math.max(1, metrics.charWidth('W')) * source.size().columns() + margins,
+                metrics.getHeight() * source.size().rows() + margins);
     }
 
     private int fit(int width, int height, double scale, int maximum,

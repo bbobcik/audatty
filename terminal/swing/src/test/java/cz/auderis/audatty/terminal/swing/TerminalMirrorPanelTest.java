@@ -48,7 +48,8 @@ class TerminalMirrorPanelTest {
         var pixels = scaled.getRGB(0, 0, width, height, null, 0, width);
         // The translucent cursor is composited onto the background in the final row.
         assertThat(java.util.Arrays.stream(pixels, width * (height / 2), pixels.length)
-                .anyMatch(rgb -> rgb != prefs.theme().background().getRGB())).isTrue();
+                .anyMatch(rgb -> rgb != prefs.theme().background().getRGB()
+                        && rgb != mirror.matteColor().getRGB())).isTrue();
         assertThat(java.util.Arrays.equals(pixels, nativeImage.getRGB(0, 0, width, height, null, 0, width))).isTrue();
     }
 
@@ -65,6 +66,51 @@ class TerminalMirrorPanelTest {
         var metrics = mirror.getFontMetrics(mirror.presentationFont());
         assertThat(size.width).isEqualTo(columns * metrics.charWidth('W'));
         assertThat(size.height).isEqualTo(rows * metrics.getHeight());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"900,300", "400,700", "640,480"})
+    void centresTheGridOnAMatte(int width, int height) {
+        var preferences = TerminalPanelPreferences.defaults();
+        var mirror = new TerminalMirrorPanel(new TerminalScreen(new TerminalSize(20, 5), 4), preferences);
+        mirror.setCursorVisible(false);
+        mirror.setSize(width, height);
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        var graphics = image.createGraphics();
+        try {
+            mirror.paint(graphics);
+        } finally {
+            graphics.dispose();
+        }
+        var grid = mirror.fittedGridSize(new java.awt.Dimension(width, height));
+        int left = (width - grid.width) / 2;
+        int top = (height - grid.height) / 2;
+        int matte = mirror.matteColor().getRGB();
+        int background = preferences.theme().background().getRGB();
+        assertThat(matte).isNotEqualTo(background);
+        assertThat(image.getRGB(left, top)).isEqualTo(background);
+        assertThat(image.getRGB(left + grid.width - 1, top + grid.height - 1)).isEqualTo(background);
+        for (int[] outside : new int[][]{{left - 1, top}, {left, top - 1},
+                {left + grid.width, top}, {left, top + grid.height}}) {
+            if (outside[0] >= 0 && outside[0] < width && outside[1] >= 0 && outside[1] < height) {
+                assertThat(image.getRGB(outside[0], outside[1])).isEqualTo(matte);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"80,24,1600,500", "132,43,700,900", "80,24,960,540"})
+    void fittedSizeKeepsTheSameFont(int columns, int rows, int width, int height) {
+        var mirror = new TerminalMirrorPanel(new TerminalScreen(new TerminalSize(columns, rows), 10),
+                TerminalPanelPreferences.defaults());
+        mirror.setSize(width, height);
+        int before = mirror.presentationFontSize();
+        var fitted = mirror.fittedGridSize(mirror.getSize());
+        mirror.setSize(fitted);
+        assertThat(fitted.width).isLessThanOrEqualTo(width);
+        assertThat(fitted.height).isLessThanOrEqualTo(height);
+        assertThat(mirror.presentationFontSize()).isEqualTo(before);
+        assertThat(mirror.fittedGridSize(fitted)).isEqualTo(fitted);
     }
 
     @ParameterizedTest

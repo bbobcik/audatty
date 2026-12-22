@@ -3,7 +3,11 @@ package cz.auderis.audatty.app.gui.presentation;
 import cz.auderis.audatty.app.gui.dialog.FontChoice;
 
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
+import com.sun.jna.Native;
+import com.sun.jna.Platform;
+import com.sun.jna.win32.StdCallLibrary;
 import cz.auderis.audatty.settings.PresentationSettings;
+import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.swing.TerminalMirrorPanel;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import cz.auderis.audatty.terminal.swing.TerminalPanelPreferences;
@@ -29,6 +33,8 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -44,6 +50,8 @@ public final class PresentationWindow extends JFrame {
 
     private static final long serialVersionUID = 1L;
     private static final int REFRESH_MILLIS = 250;
+    private static final int FIT_DELAY_MILLIS = 400;
+    private static final int LEFT_MOUSE_BUTTON = 0x01;
     private static PresentationWindow sharedWindow;
 
     private final JLabel presentationTitleLabel;
@@ -58,6 +66,10 @@ public final class PresentationWindow extends JFrame {
     private transient Runnable closeListener;
     private transient TerminalPanel source;
     private transient Consumer<String> specialKeyListener;
+    private final transient Timer fitTimer;
+    private Dimension chosenSize;
+    private Dimension fittedSize;
+    private transient TerminalSize fittedGrid;
 
     /**
      * Coordinates the presentation window helper behavior for the surrounding workflow.
@@ -71,6 +83,14 @@ public final class PresentationWindow extends JFrame {
         this.refreshTimer = new Timer(REFRESH_MILLIS, event -> refresh());
         this.specialKeyOverlayTimer = new Timer(900, event -> specialKeyOverlay.setVisible(false));
         this.specialKeyOverlayTimer.setRepeats(false);
+        this.fitTimer = new Timer(FIT_DELAY_MILLIS, event -> fitAfterResize());
+        this.fitTimer.setRepeats(false);
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent event) {
+                if (!getSize().equals(fittedSize)) fitTimer.restart();
+            }
+        });
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setContentPane(contentPanel);
@@ -88,6 +108,7 @@ public final class PresentationWindow extends JFrame {
                 log.info("Presentation window closed");
                 refreshTimer.stop();
                 specialKeyOverlayTimer.stop();
+                fitTimer.stop();
                 detachSpecialKeyListener();
                 if (sharedWindow == PresentationWindow.this) {
                     sharedWindow = null;
@@ -102,7 +123,54 @@ public final class PresentationWindow extends JFrame {
     private void refresh() {
         if (mirror != null) {
             mirror.repaint();
+            if (source != null && !source.screen().size().equals(fittedGrid)) fitToGrid();
         }
+    }
+
+    private void fitAfterResize() {
+        if (leftMouseButtonDown()) {
+            // Resizing under the pointer would fight a drag that has only paused.
+            fitTimer.restart();
+            return;
+        }
+        chosenSize = getSize();
+        fitToGrid();
+    }
+
+    /** Shrinks the window around the grid, always starting from the size the presenter chose. */
+    private void fitToGrid() {
+        if (mirror == null || source == null || chosenSize == null || !isShowing()) return;
+        fittedGrid = source.screen().size();
+        if (getExtendedState() != NORMAL || fillsScreenSide()) return;
+        int chromeWidth = getWidth() - mirrorLayer.getWidth();
+        int chromeHeight = getHeight() - mirrorLayer.getHeight();
+        var grid = mirror.fittedGridSize(new Dimension(chosenSize.width - chromeWidth, chosenSize.height - chromeHeight));
+        var header = ((BorderLayout) contentPanel.getLayout()).getLayoutComponent(BorderLayout.NORTH);
+        int width = Math.max(grid.width, header == null ? 0 : header.getPreferredSize().width) + chromeWidth;
+        fittedSize = new Dimension(Math.max(getMinimumSize().width, Math.min(chosenSize.width, width)),
+                Math.max(getMinimumSize().height, Math.min(chosenSize.height, grid.height + chromeHeight)));
+        if (!fittedSize.equals(getSize())) {
+            setSize(fittedSize);
+            validate();
+        }
+    }
+
+    /** Maximized and tiled windows span a side of the screen; their placement must be kept. */
+    private boolean fillsScreenSide() {
+        var config = getGraphicsConfiguration();
+        var bounds = config.getBounds();
+        var insets = getToolkit().getScreenInsets(config);
+        return getWidth() >= bounds.width - insets.left - insets.right
+                || getHeight() >= bounds.height - insets.top - insets.bottom;
+    }
+
+    private static boolean leftMouseButtonDown() {
+        return Platform.isWindows()
+                && (Native.load("user32", User32.class).GetAsyncKeyState(LEFT_MOUSE_BUTTON) & 0x8000) != 0;
+    }
+
+    public interface User32 extends StdCallLibrary {
+        short GetAsyncKeyState(int key);
     }
 
     /**
@@ -215,8 +283,11 @@ public final class PresentationWindow extends JFrame {
         contentPanel.repaint();
         refreshTimer.start();
         refresh();
-        if (!isShowing()) sizeToGrid();
+        boolean opening = !isShowing();
+        if (opening) sizeToGrid();
         setVisible(true);
+        if (opening) chosenSize = getSize();
+        fitToGrid();
         toFront();
         log.info("Presentation window visible sessionTitle={}", sessionTitle);
     }
@@ -243,6 +314,7 @@ public final class PresentationWindow extends JFrame {
         if (sharedWindow != null && sharedWindow.source == source) {
             sharedWindow.applyAppearance(appearance);
             sharedWindow.mirror.applyPreferences(preferences);
+            sharedWindow.fitToGrid();
         }
     }
 

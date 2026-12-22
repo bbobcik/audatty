@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.terminal.swing.TerminalMirrorPanel;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import cz.auderis.audatty.app.gui.presentation.PresentationWindow;
 
 import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
@@ -23,6 +26,38 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class PresentationControlsAcceptanceTest {
     @TempDir Path home;
+
+    @ParameterizedTest
+    @CsvSource({"1100,420", "560,700"})
+    void shrinksTheResizedPresentationWindowAroundTheTerminal(int width, int height) throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> new SshShellSession() {
+            @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            @Override public void write(byte[] bytes) {}
+            @Override public void resize(TerminalSize size) {}
+            @Override public void close() {}
+        })) {
+            app.open("gateway");
+            await(() -> app.sessions().anyMatch(n -> n.status().connectionState() == SshConnectionState.CONNECTED));
+            var session = edt(() -> app.sessions().findFirst().orElseThrow());
+            var grid = edt(session.terminalPanel()::currentTerminalSize);
+            edt(() -> menuItem(app.frame, "Presentation Mode").doClick(0));
+            await(PresentationWindow::isPresenting);
+            var window = edt(PresentationControlsAcceptanceTest::presentationWindow);
+            var mirror = edt(() -> children(window).filter(TerminalMirrorPanel.class::isInstance)
+                    .map(TerminalMirrorPanel.class::cast).findFirst().orElseThrow());
+
+            edt(() -> window.setSize(width, height));
+
+            await(() -> {
+                var fitted = mirror.fittedGridSize(mirror.getSize());
+                return window.getWidth() <= width && window.getHeight() <= height
+                        && mirror.getWidth() - fitted.width <= 1 && mirror.getHeight() - fitted.height <= 1;
+            });
+            assertThat(edt(session.terminalPanel()::currentTerminalSize)).isEqualTo(grid);
+        } finally {
+            edt(PresentationWindow::stopPresenting);
+        }
+    }
 
     @Test
     void bindsKeystrokeControlsToThePresentingSessionToolbar() throws Exception {
