@@ -50,7 +50,8 @@ public final class TagRelationshipsDialog {
             actions.add("Delete Predicate…");
         }
         actions.add("Cancel");
-        int selected = ResizableOptionPane.showOptionDialog(owner, "Choose a tag or predicate action.",
+        int selected = ResizableOptionPane.showOptionDialog(owner, "Nest one tag under another, or define a predicate:\n"
+                + "a named combination of tags that saved views can filter by.",
                 "Tag Relationships", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null,
                 actions.toArray(), actions.getFirst());
         if (selected < 0) {

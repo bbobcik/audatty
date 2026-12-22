@@ -1,10 +1,12 @@
 package cz.auderis.audatty.app.gui.connection;
 
+import cz.auderis.audatty.app.gui.GuiPalette;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.TagDefinition;
 import cz.auderis.audatty.settings.GroupIdentity;
 import net.miginfocom.swing.MigLayout;
 
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -13,47 +15,108 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import java.awt.Component;
+import java.awt.Dimension;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public final class ConnectionTagDialog {
     private ConnectionTagDialog() {}
 
-    public record Assignment(String tagId, boolean assign, Set<GroupIdentity> groups) {}
+    /**
+     * The reviewed membership edit.
+     * {@code add} and {@code remove} apply to the selected targets; {@code groups} additionally receive {@code ticked}.
+     */
+    public record Assignment(Set<String> add, Set<String> remove, Set<String> ticked, Set<GroupIdentity> groups) {}
 
-    public static Assignment assignment(Component owner, List<TagDefinition> tags, int targetCount,
-                                 Map<GroupIdentity, String> availableGroups) {
+    /**
+     * How one tag is currently used by the selected targets.
+     *
+     * @param direct targets that carry the tag themselves
+     * @param inherited targets that receive the tag from a parent group
+     */
+    public record Usage(int direct, int inherited) {}
+
+    public static Assignment assignment(Component owner, String subject, List<TagDefinition> tags, int targetCount,
+                                        Map<String, Usage> usage, Map<GroupIdentity, String> availableGroups) {
         if (tags.isEmpty()) {
             return null;
         }
-        var choices = new JComboBox<>(tags.stream().map(TagChoice::new).toArray(TagChoice[]::new));
-        var tagLabel = new JLabel("Tag");
-        tagLabel.setLabelFor(choices);
-        var form = new JPanel(new MigLayout("insets 0, fillx", "[][grow]", ""));
-        form.add(new JLabel("Selected targets: " + targetCount), "span, wrap");
-        form.add(tagLabel);
-        form.add(choices, "growx, wrap");
+        var form = new JPanel(new MigLayout("insets 0, fill, wrap 1, hidemode 3", "[grow,fill]", ""));
+        form.add(plain("Tags of " + subject));
+        form.add(plain("Tick a tag to assign it, untick it to remove it. Nothing changes until you save."));
+        var rows = new JPanel(new MigLayout("insets 4, fillx", "[][][grow]", ""));
+        var boxes = new LinkedHashMap<String, JCheckBox>();
+        var touched = new HashSet<String>();
+        for (var tag : tags.stream().sorted(Comparator.comparing(TagDefinition::label, String.CASE_INSENSITIVE_ORDER)).toList()) {
+            var current = usage.getOrDefault(tag.id(), new Usage(0, 0));
+            var box = new JCheckBox(tag.label(), current.direct() == targetCount);
+            box.putClientProperty("html.disable", true);
+            var status = plain(describe(current, targetCount));
+            status.setForeground(GuiPalette.SECONDARY.on(rows));
+            box.getAccessibleContext().setAccessibleDescription(status.getText());
+            box.addActionListener(event -> {
+                touched.add(tag.id());
+                status.setText(box.isSelected() ? "Will be assigned" : "Will be removed");
+                box.getAccessibleContext().setAccessibleDescription(status.getText());
+            });
+            boxes.put(tag.id(), box);
+            rows.add(new JLabel(ConnectionTagChips.swatch(tag.color())));
+            rows.add(box);
+            rows.add(status, "wrap");
+        }
+        var scroll = new JScrollPane(rows);
+        scroll.setPreferredSize(new Dimension(460, Math.min(260, rows.getPreferredSize().height + 6)));
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        form.add(scroll, "grow, push");
         var groups = new JList<>(availableGroups.entrySet().stream().map(entry -> new GroupChoice(entry.getKey(), entry.getValue()))
                 .toArray(GroupChoice[]::new));
         if (!availableGroups.isEmpty()) {
             groups.putClientProperty("html.disable", true);
             groups.setVisibleRowCount(4);
-            groups.getAccessibleContext().setAccessibleName("Also apply to groups");
-            var label = new JLabel("Also apply to groups");
+            groups.getAccessibleContext().setAccessibleName("Also give the ticked tags to groups");
+            var label = new JLabel("Also give the ticked tags to these groups (optional)");
             label.setLabelFor(groups);
-            form.add(label, "top");
-            form.add(new JScrollPane(groups), "growx");
+            form.add(label);
+            form.add(new JScrollPane(groups));
         }
-        Object[] options = {"Assign", "Remove", "Cancel"};
+        Object[] options = {"Save Tags", "Cancel"};
         int choice = ResizableOptionPane.showOptionDialog(owner, form, "Edit Tags",
                 JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
-        return choice == 0 || choice == 1
-                ? new Assignment(((TagChoice) choices.getSelectedItem()).tag().id(), choice == 0,
-                        groups.getSelectedValuesList().stream().map(GroupChoice::key)
-                                .collect(java.util.stream.Collectors.toUnmodifiableSet())) : null;
+        if (choice != 0) {
+            return null;
+        }
+        var ticked = boxes.entrySet().stream().filter(entry -> entry.getValue().isSelected()).map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
+        var add = touched.stream().filter(ticked::contains).collect(Collectors.toUnmodifiableSet());
+        var remove = touched.stream().filter(id -> !ticked.contains(id)).collect(Collectors.toUnmodifiableSet());
+        var chosenGroups = groups.getSelectedValuesList().stream().map(GroupChoice::key).collect(Collectors.toUnmodifiableSet());
+        boolean nothing = add.isEmpty() && remove.isEmpty() && (chosenGroups.isEmpty() || ticked.isEmpty());
+        return nothing ? null : new Assignment(add, remove, ticked, chosenGroups);
+    }
+
+    private static String describe(Usage usage, int targetCount) {
+        var parts = new ArrayList<String>();
+        if (targetCount == 1) {
+            if (usage.direct() > 0) parts.add("Assigned");
+            if (usage.inherited() > 0) parts.add("Inherited from a group");
+        } else {
+            if (usage.direct() > 0) parts.add("Assigned to " + usage.direct() + " of " + targetCount);
+            if (usage.inherited() > 0) parts.add("inherited by " + usage.inherited());
+        }
+        return String.join(" · ", parts);
+    }
+
+    private static JLabel plain(String text) {
+        var label = new JLabel(text);
+        label.putClientProperty("html.disable", true);
+        return label;
     }
 
     static TagDefinition select(Component owner, List<TagDefinition> tags, String title) {

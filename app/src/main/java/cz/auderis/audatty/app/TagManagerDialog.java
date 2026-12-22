@@ -47,6 +47,7 @@ final class TagManagerDialog {
     private TagManagerDialog() {}
 
     static void show(Component owner, Supplier<OrganizationSettings> current,
+                     Function<TagDefinition, java.util.List<String>> taggedNames,
                      BiFunction<Component, TagDefinition, String> edit, BiConsumer<Component, TagDefinition> parent,
                      BiConsumer<Component, TagDefinition> delete, Function<TagDefinition, InputSequenceCatalogEditor> sequences,
                      Function<TagDefinition, JComponent> notifications, Function<TagDefinition, JComponent> variables) {
@@ -64,6 +65,8 @@ final class TagManagerDialog {
                 super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, focus);
                 if (value instanceof DefaultMutableTreeNode node && node.getUserObject() instanceof Row entry) {
                     setIcon(entry.swatch());
+                    int uses = taggedNames.apply(entry.tag()).size();
+                    setText(uses == 0 ? entry.tag().label() : entry.tag().label() + " (" + uses + ")");
                 }
                 return this;
             }
@@ -75,21 +78,28 @@ final class TagManagerDialog {
         var name = valueLabel();
         var color = valueLabel();
         var parentLabel = valueLabel();
-        var assignments = valueLabel();
+        var assignments = new javax.swing.JList<String>();
+        assignments.getAccessibleContext().setAccessibleName("Tagged connections and groups");
+        assignments.setVisibleRowCount(6);
+        var assignmentRenderer = new javax.swing.DefaultListCellRenderer();
+        assignmentRenderer.putClientProperty("html.disable", true);
+        assignments.setCellRenderer(assignmentRenderer);
         details.add(new JLabel("Name"));
         details.add(name, "wmin 0, wrap");
         details.add(new JLabel("Color"));
         details.add(color, "wrap");
-        details.add(new JLabel("Parent"));
+        details.add(new JLabel("Nested under"));
         details.add(parentLabel, "wmin 0, wrap");
-        details.add(new JLabel("Direct assignments"));
-        details.add(assignments, "wrap");
-        var editButton = new JButton("Edit Properties…");
-        var parentButton = new JButton("Change Parent…");
+        var editButton = new JButton("Rename or Recolor…");
+        var parentButton = new JButton("Nest Under…");
         var deleteButton = new JButton("Delete Tag…");
-        details.add(editButton, "span, split 2");
-        details.add(parentButton, "wrap");
-        details.add(deleteButton, "span, wrap");
+        details.add(editButton, "span, split 3");
+        details.add(parentButton);
+        details.add(deleteButton, "wrap");
+        details.add(new JLabel("Tagged"), "span, wrap");
+        details.add(new JScrollPane(assignments), "span, growx, wmin 0, wrap");
+        details.add(new JLabel("To tag something, select it in Connections and then use"), "span, wmin 0, wrap 0");
+        details.add(new JLabel("Connections → Tags → Edit Selected Tags."), "span, wmin 0");
 
         var tabs = new JTabbedPane();
         var sequencePane = new JPanel(new BorderLayout());
@@ -110,7 +120,9 @@ final class TagManagerDialog {
         var addButton = new JButton("New Tag…");
         panel.add(addButton, "left, w pref!, wrap");
         panel.add(split);
-        panel.setPreferredSize(new Dimension(700, 420));
+        panel.add(new JLabel("Tags label connections and groups for filtering, and can carry settings shared by everything tagged."),
+                "newline, wmin 0");
+        panel.setPreferredSize(new Dimension(700, 460));
 
         Map<String, DefaultMutableTreeNode> nodes = new LinkedHashMap<>();
         var catalog = new AtomicReference<InputSequenceCatalogEditor>();
@@ -138,9 +150,12 @@ final class TagManagerDialog {
                 tabs.setSelectedComponent(properties);
             } else {
                 catalog.set(sequences.apply(tag));
+                sequencePane.add(scopeHint("Input sequences offered on connections that have this tag."), BorderLayout.NORTH);
                 sequencePane.add(catalog.get(), BorderLayout.CENTER);
                 var scroll = cz.auderis.audatty.app.gui.SettingsTabs.scrollForm(notifications.apply(tag));
+                notificationPane.add(scopeHint("Notification settings for connections that have this tag."), BorderLayout.NORTH);
                 notificationPane.add(scroll, BorderLayout.CENTER);
+                variablesPane.add(scopeHint("Snippet variable values for connections that have this tag."), BorderLayout.NORTH);
                 variablesPane.add(variables.apply(tag), BorderLayout.CENTER);
             }
             tabs.setEnabledAt(1, tag != null);
@@ -157,9 +172,9 @@ final class TagManagerDialog {
             var organization = current.get();
             var parentNode = tag == null ? null : nodes.get(organization.views().tagParents().get(tag.id()));
             parentLabel.setText(tag == null ? "" : parentNode == null ? "Top level" : row(parentNode).tag().label());
-            assignments.setText(tag == null ? "" :
-                    organization.profileMemberships().stream().filter(member -> member.tagId().equals(tag.id())).count() + " profiles, "
-                            + organization.groupMemberships().stream().filter(member -> member.tagId().equals(tag.id())).count() + " groups");
+            var tagged = tag == null ? java.util.List.<String>of() : taggedNames.apply(tag);
+            assignments.setListData((tag != null && tagged.isEmpty() ? java.util.List.of("Nothing yet") : tagged)
+                    .toArray(String[]::new));
         });
         editButton.setEnabled(false);
         parentButton.setEnabled(false);
@@ -257,6 +272,13 @@ final class TagManagerDialog {
             if (!seen.add(node)) return true;
         }
         return false;
+    }
+
+    private static JLabel scopeHint(String text) {
+        var label = new JLabel(text);
+        label.setBorder(javax.swing.BorderFactory.createEmptyBorder(6, 8, 4, 8));
+        label.setMinimumSize(new Dimension(0, 0));
+        return label;
     }
 
     private static JLabel valueLabel() {

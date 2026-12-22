@@ -181,8 +181,13 @@ final class ConnectionOrganizationDesktop {
             access.problem(owner, "Edit tags", "NO_TAGS", "Create a tag using Manage Tags, then select the targets again.");
             return false;
         }
-        var assignment = ConnectionTagDialog.assignment(owner, organization.tags(), results.size() + groups.size(),
-                results.isEmpty() ? java.util.Map.of() : inventoryGroupPaths());
+        var groupPaths = inventoryGroupPaths();
+        int targets = results.size() + groups.size();
+        String subject = targets != 1 ? targets + " selected connections and groups"
+                : results.isEmpty() ? "group " + groupPaths.getOrDefault(groups.iterator().next(), "")
+                : results.getFirst().name();
+        var assignment = ConnectionTagDialog.assignment(owner, subject, organization.tags(), targets,
+                tagUsage(organization, results, groups), results.isEmpty() ? java.util.Map.of() : groupPaths);
         if (assignment == null) {
             return false;
         }
@@ -192,8 +197,19 @@ final class ConnectionOrganizationDesktop {
         var selectedGroups = new HashSet<>(groups);
         selectedGroups.addAll(assignment.groups());
         try {
-            var edited = organization.editMemberships(assignment.tagId(), profiles, selectedGroups, assignment.assign(),
-                    eligible::contains, group -> access.groupExists(group));
+            var edited = organization;
+            for (String tag : assignment.add()) {
+                edited = edited.editMemberships(tag, profiles, selectedGroups, true, eligible::contains, access::groupExists);
+            }
+            for (String tag : assignment.remove()) {
+                edited = edited.editMemberships(tag, profiles, selectedGroups, false, eligible::contains, access::groupExists);
+            }
+            if (!assignment.groups().isEmpty()) {
+                for (String tag : assignment.ticked()) {
+                    edited = edited.editMemberships(tag, Set.of(), assignment.groups(), true,
+                            eligible::contains, access::groupExists);
+                }
+            }
             return access.commit(frame, owner, base, base.configurationTree().withOrganization(edited), () -> {});
         } catch (IllegalArgumentException failure) {
             access.problem(owner, "Edit tags", "INVALID_TAG_TARGET",
@@ -203,8 +219,46 @@ final class ConnectionOrganizationDesktop {
     }
 
 
+    private static java.util.Map<String, ConnectionTagDialog.Usage> tagUsage(
+            OrganizationSettings organization, List<ConnectionInventory.Result> results, Set<GroupIdentity> groups) {
+        var index = organization.membershipIndex();
+        var usage = new HashMap<String, ConnectionTagDialog.Usage>();
+        var none = new ConnectionTagDialog.Usage(0, 0);
+        for (var tag : organization.tags()) {
+            int direct = 0;
+            int inherited = 0;
+            for (var result : results) {
+                for (var membership : index.effectiveProfileTags(result.identity(), result.ancestors())) {
+                    if (!membership.tagId().equals(tag.id())) continue;
+                    if (membership.explicit()) direct++;
+                    if (!membership.inheritedFrom().isEmpty()) inherited++;
+                }
+            }
+            direct += (int) groups.stream().filter(group -> index.groupTags(group).contains(tag.id())).count();
+            if (direct > 0 || inherited > 0) usage.put(tag.id(), new ConnectionTagDialog.Usage(direct, inherited));
+            else usage.put(tag.id(), none);
+        }
+        return usage;
+    }
+
+    /** Names the connections and groups that carry a tag directly. */
+    private List<String> taggedNames(cz.auderis.audatty.settings.TagDefinition tag) {
+        var organization = access.settings().configurationTree().organization();
+        var profiles = new HashMap<EffectiveConnectionExplanation.ProfileIdentity, String>();
+        ConnectionInventory.capture(access.root()).search("")
+                .forEach(result -> profiles.put(result.identity(), result.name()));
+        var groups = inventoryGroupPaths();
+        var names = new java.util.ArrayList<String>();
+        organization.profileMemberships().stream().filter(member -> member.tagId().equals(tag.id()))
+                .forEach(member -> names.add(profiles.getOrDefault(member.profile(), "Unavailable connection")));
+        organization.groupMemberships().stream().filter(member -> member.tagId().equals(tag.id()))
+                .forEach(member -> names.add("Group: " + groups.getOrDefault(member.group(), "unavailable")));
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+        return names;
+    }
+
     void manageConnectionTags(JFrame frame, Component owner) {
-        TagManagerDialog.show(owner, () -> access.settings().configurationTree().organization(),
+        TagManagerDialog.show(owner, () -> access.settings().configurationTree().organization(), this::taggedNames,
                 (dialog, tag) -> editManagedTag(frame, dialog, tag),
                 (dialog, tag) -> moveManagedTag(frame, dialog, tag),
                 (dialog, tag) -> deleteManagedTag(frame, dialog, tag),

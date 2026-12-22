@@ -3,7 +3,7 @@ package cz.auderis.audatty.app;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.swing.JComboBox;
+import javax.swing.JCheckBox;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 import java.awt.Color;
@@ -72,12 +72,12 @@ class ConnectionTreeTagsAcceptanceTest {
         SwingUtilities.invokeLater(complete);
         var dialog = app.dialog("Edit Tags");
         edt(() -> {
-            var choices = children(dialog).filter(JComboBox.class::isInstance).map(JComboBox.class::cast).findFirst().orElseThrow();
-            int index = IntStream.range(0, choices.getItemCount()).filter(i -> label.equals(choices.getItemAt(i).toString()))
+            var box = buttons(dialog).filter(JCheckBox.class::isInstance).filter(candidate -> label.equals(candidate.getText()))
                     .findFirst().orElseThrow();
-            choices.setSelectedIndex(index);
+            assertThat(box.isSelected()).isEqualTo("Remove".equals(action));
+            box.doClick(0);
         });
-        app.answer(dialog, action);
+        app.answer(dialog, "Save Tags");
         complete.get(5, TimeUnit.SECONDS);
     }
 

@@ -114,8 +114,10 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - In the Connections tree, colored tag icons follow the connection or group name.
 - Hover over an icon to see its tag name.
 - Open Connections > Tags > Manage Connection Tags to browse the current hierarchy.
-- Select a tag to see its color, parent, and direct assignments.
-- Edit Properties changes the name and color, and Change Parent reviews affected profiles and views before saving.
+- Each tag shows how many connections and groups carry it directly, and selecting it lists them.
+- Rename or Recolor changes the name and color, and Nest Under reviews affected profiles and views before saving.
+- Use Connections > Tags > Edit Selected Tags to tick the tags of the selected connections or groups.
+- The dialog shows current and inherited assignments, and nothing changes until you choose Save Tags.
 
 ### Configuration Scope Sets
 

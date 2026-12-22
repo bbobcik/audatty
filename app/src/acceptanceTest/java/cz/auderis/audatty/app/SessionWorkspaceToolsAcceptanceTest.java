@@ -734,13 +734,13 @@ class SessionWorkspaceToolsAcceptanceTest {
             var manager = dialog("Manage Connection Tags");
             addTag(manager, "Operations");
             addTag(manager, "Database");
-            click(manager, "Edit Properties…");
+            click(manager, "Rename or Recolor…");
             var properties = dialog("Edit Tag");
             edt(() -> field(properties, JTextField.class).setText("Database Operations"));
             click(properties, "OK");
             await(() -> selectedTag(manager).toString().equals("Database Operations"));
 
-            click(manager, "Change Parent…");
+            click(manager, "Nest Under…");
             var choose = dialog("Set Tag Parent");
             edt(() -> {
                 var combo = field(choose, JComboBox.class);
