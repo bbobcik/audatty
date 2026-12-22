@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
@@ -203,6 +204,7 @@ final class TerminalCaptureDialog {
         buttons.add(cancel);
         content.add(buttons, "growx 0, alignx right");
         dialog.setContentPane(content);
+        HelpSurfaces.attach(dialog, "terminal.capture");
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         dialog.getRootPane().setDefaultButton(cancel);
         dialog.getRootPane().registerKeyboardAction(event -> dialog.dispose(),

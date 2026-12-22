@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.connection.ConnectionTagChips;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -210,7 +211,7 @@ final class TagManagerDialog {
         });
         rebuild(current.get(), tree, model, nodes, null);
         var close = new JButton("Close");
-        var pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION, null,
+        var pane = new JOptionPane(HelpSurfaces.withHelp(panel, "tags.manage"), JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION, null,
                 new Object[]{close}, close);
         var dialog = ResizableOptionPane.createDialog(pane, owner, "Manage Connection Tags");
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.session;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.connection.ConnectionTreeSnapshot;
 
 import cz.auderis.audatty.app.gui.connection.ApplicationNode;
@@ -65,6 +66,7 @@ public final class ConnectionTreeDesktopModel {
                 settings.get().uiLayoutSettings().showFirstOpenSshAliasOnly());
         manager = new ConnectionManagerModel(root, lookup::connectionNodeKey, aliases);
         tree = new JTree(manager.treeModel());
+        HelpSurfaces.mark(tree, "connection.tree");
         tree.getAccessibleContext().setAccessibleName("Connections");
         tree.setRootVisible(true);
         tree.setShowsRootHandles(true);

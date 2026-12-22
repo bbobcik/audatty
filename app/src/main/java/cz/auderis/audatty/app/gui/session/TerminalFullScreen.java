@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.session;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.shell.MainWindowKeyBindings;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 
@@ -126,6 +127,7 @@ public final class TerminalFullScreen {
         terminal.setViewportResizeSuspended(true);
         try {
             window.setContentPane(terminal);
+            HelpSurfaces.mark(window.getRootPane(), "view.full-screen");
             window.setVisible(true);
             window.validate();
             terminal.requestFocusInWindow();

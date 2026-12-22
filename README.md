@@ -166,7 +166,10 @@ Synthetic AltGr events do not establish native Czech keyboard-layout behavior.
 The GitHub Actions workflow runs the JDK 25 Windows build, desktop Find acceptance, distribution install and launcher smoke test with a fresh profile, plus the two Docker gates on Linux.
 On Windows, run `.\gradlew.bat :app:windowsAppImage` to build `app/build/windows-app-image/Audatty/Audatty.exe` and its bundled Java runtime.
 Run `.\gradlew.bat :app:windowsAppImageSmoke` to verify the packaged launcher with a fresh profile and without `JAVA_HOME`.
+Help topics live in `app/src/main/help`, and the build bakes them into HTML and bitmaps with `:app:bakeHelp` as described in [ADR 0030](doc/adr/0030-baked-help-content.md).
 Add built-in media to `app/src/main/resources/cz/auderis/audatty/app/media/` so the application JAR carries it into both distributions.
+Help → Audatty Help opens the topics in a searchable window that stays usable beside dialogs.
+F1 and the Help buttons open the topic of the current screen, and Ctrl+Shift+H does the same from a focused terminal, where F1 goes to the server.
 Help → About Audatty shows the terminal cat, version, UTC build date, Auderis website and offline library license list.
 Keep the credits in `AboutPanel` aligned with runtime dependencies when updating libraries.
 Desktop windows select an icon for their display scale.

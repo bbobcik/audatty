@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.sftp.DesktopTransfers;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureBuffer;
 import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
@@ -316,6 +317,7 @@ final class DesktopOperatorTools {
             @Override public java.awt.Component getInitialComponent(Window ignored) { return dismiss; }
         });
         window.setAutoRequestFocus(session.terminalPanel().isFocusOwner());
+        HelpSurfaces.attach(window, "session.failure");
         window.pack();
         window.setLocationRelativeTo(frame);
         log.warn("Session notification sessionId={} label={}. {}", session.id(), session.displayLabel(), diagnostic.safeLogMessage());

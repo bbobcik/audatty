@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.session;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.config.TerminalPreferenceMapper;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
@@ -29,6 +30,7 @@ public final class SessionTerminalFactory {
         var screen = new TerminalScreen(DEFAULT_TERMINAL_SIZE, effective.terminalPreferences().scrollbackSize());
         var parser = TerminalParserPluginRegistry.defaults().select(effective.terminalPreferences().parserPluginId());
         var panel = new TerminalPanel(screen, parser);
+        HelpSurfaces.mark(panel, "terminal");
         panel.applyPreferences(TerminalPreferenceMapper.from(effective.terminalPreferences()));
         var coordinator = new TerminalSessionCoordinator(panel, connector, featurePolicy);
         coordinator.setEnvironment(environment.get());

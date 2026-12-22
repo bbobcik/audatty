@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -29,7 +30,7 @@ final class VaultAccessDialog {
         String title = create ? "Create Sensitive Text Vault" : "Unlock Sensitive Text Vault";
         Object[] options = {create ? "Create Vault" : "Unlock Vault", "Cancel"};
         try {
-            if (ResizableOptionPane.showOptionDialog(owner, panel, title, JOptionPane.DEFAULT_OPTION,
+            if (ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(panel, "vault.access"), title, JOptionPane.DEFAULT_OPTION,
                     JOptionPane.PLAIN_MESSAGE, null, options, options[0], pin) != 0) return false;
             char[] entered = pin.getPassword();
             char[] confirmed = confirm.getPassword();

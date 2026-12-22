@@ -5,10 +5,11 @@ import cz.auderis.audatty.app.gui.shell.WindowPlacementSupport;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
 import cz.auderis.audatty.settings.WindowPlacement;
 
-import javax.swing.JDialog;
 import javax.swing.SwingUtilities;
 import java.awt.Dimension;
+import java.awt.Frame;
 import java.awt.Rectangle;
+import java.awt.Window;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.WindowAdapter;
@@ -25,7 +26,7 @@ import java.util.function.Consumer;
 
 /** Local window preferences with independent placement for each tool and display setup. */
 public final class DialogPlacementPreferences {
-    public enum Type { SFTP, TERMINAL_CAPTURE }
+    public enum Type { SFTP, TERMINAL_CAPTURE, HELP }
     record Key(Type type, DisplaySetup setup) {
         Key { Objects.requireNonNull(type); Objects.requireNonNull(setup); }
     }
@@ -52,7 +53,7 @@ public final class DialogPlacementPreferences {
         Rectangle pendingBounds;
         long movement;
 
-        Managed(JDialog dialog, Type type) {
+        Managed(Window dialog, Type type) {
             this.type = type;
             preferred = dialog.getSize();
             placement = new WindowPlacementSupport(dialog);
@@ -63,7 +64,7 @@ public final class DialogPlacementPreferences {
     private final Consumer<String> failure;
     private final HashMap<Key, WindowPlacement> saved = new HashMap<>();
     private final HashMap<Key, Long> lastSavedMovement = new HashMap<>();
-    private final IdentityHashMap<JDialog, Managed> open = new IdentityHashMap<>();
+    private final IdentityHashMap<Window, Managed> open = new IdentityHashMap<>();
     private CompletableFuture<Void> writes = CompletableFuture.completedFuture(null);
     private DisplaySetup setup;
     private long nextMovement;
@@ -81,7 +82,7 @@ public final class DialogPlacementPreferences {
         return file.read().orElseGet(() -> new Document(1, List.of()));
     }
 
-    public void show(JDialog dialog, Type type) {
+    public void show(Window dialog, Type type) {
         if (setup == null) setup = DisplaySetup.current().orElse(null);
         var managed = new Managed(dialog, type);
         open.put(dialog, managed);
@@ -108,6 +109,8 @@ public final class DialogPlacementPreferences {
         open.forEach(this::place);
     }
 
+    public boolean manages(Window window) { return open.containsKey(window); }
+
     public void recoverStableSetup() {
         open.forEach((dialog, managed) -> {
             if (!dialog.isShowing()) return;
@@ -117,7 +120,7 @@ public final class DialogPlacementPreferences {
         });
     }
 
-    private void place(JDialog dialog, Managed managed) {
+    private void place(Window dialog, Managed managed) {
         var placement = setup == null ? null : saved.get(new Key(managed.type, setup));
         if (placement == null) {
             dialog.setSize(managed.preferred);
@@ -137,7 +140,9 @@ public final class DialogPlacementPreferences {
                 .forEach(entry -> capture(entry.getKey(), entry.getValue(), immediate));
     }
 
-    private void capture(JDialog dialog, Managed managed, boolean immediate) {
+    private void capture(Window dialog, Managed managed, boolean immediate) {
+        // Only the normal bounds of a maximized or minimized window are worth restoring.
+        if (dialog instanceof Frame frame && frame.getExtendedState() != Frame.NORMAL) return;
         var bounds = dialog.getBounds();
         if ((immediate || bounds.equals(managed.pendingBounds)) && !bounds.equals(managed.previousBounds)) {
             managed.previousBounds = bounds;

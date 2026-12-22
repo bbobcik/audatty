@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.connection;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import net.miginfocom.swing.MigLayout;
 import javax.swing.AbstractAction;
 import javax.swing.DefaultListCellRenderer;
@@ -233,6 +234,7 @@ public final class ConnectionInventoryDialog {
         buttons.add(close);
         view.add(buttons, "span, right, growx");
         dialog.setContentPane(view);
+        HelpSurfaces.attach(dialog, "connection.find");
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         search.refresh();
         cz.auderis.audatty.app.gui.GuiLayouts.packEditor(dialog, 700, 460);

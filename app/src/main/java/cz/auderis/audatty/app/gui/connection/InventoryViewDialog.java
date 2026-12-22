@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.connection;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.GroupIdentity;
 import cz.auderis.audatty.settings.InventoryFacet;
@@ -81,7 +82,7 @@ public final class InventoryViewDialog {
 
         var apply = new JButton("Apply Filters");
         var cancel = new JButton("Cancel");
-        var pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION,
+        var pane = new JOptionPane(HelpSurfaces.withHelp(content, "connection.find"), JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION,
                 null, new Object[]{apply, cancel}, apply);
         var dialog = ResizableOptionPane.createDialog(pane, owner, "Connection Filters");
         var accepted = new AtomicReference<InventoryQuery>();

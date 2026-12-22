@@ -1,0 +1,62 @@
+// Bakes the help sources into HTML, bitmaps and an index that ship as application resources.
+// The baker and its libraries stay out of the application runtime classpath.
+
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+class HelpBakeArguments implements CommandLineArgumentProvider {
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    @IgnoreEmptyDirectories
+    @NormalizeLineEndings
+    final DirectoryProperty sources
+
+    // The license list must cover exactly these.
+    @Input
+    final ListProperty<String> shippedModules
+
+    @OutputDirectory
+    final DirectoryProperty output
+
+    HelpBakeArguments(ObjectFactory objects) {
+        sources = objects.directoryProperty()
+        shippedModules = objects.listProperty(String)
+        output = objects.directoryProperty()
+    }
+
+    @Override
+    Iterable<String> asArguments() {
+        [sources.get().asFile.absolutePath, output.get().asFile.absolutePath, shippedModules.get().join(',')]
+    }
+}
+
+def helpBaker = sourceSets.create('helpBaker')
+
+dependencies {
+    helpBakerImplementation libs.bundles.helpBaker
+    testImplementation helpBaker.output
+    testImplementation libs.bundles.helpBaker
+}
+
+def bakeHelp = tasks.register('bakeHelp', JavaExec) {
+    group = 'build'
+    description = 'Bakes the help topics, diagrams and screenshots into application resources.'
+    classpath = helpBaker.runtimeClasspath
+    mainClass = 'cz.auderis.audatty.app.help.baker.HelpBaker'
+    systemProperty 'java.awt.headless', 'true'
+    def bakeArguments = new HelpBakeArguments(objects)
+    bakeArguments.sources.set(layout.projectDirectory.dir('src/main/help'))
+    bakeArguments.shippedModules.set(configurations.runtimeClasspath.incoming.artifactView {
+        componentFilter { it instanceof ModuleComponentIdentifier }
+    }.artifacts.resolvedArtifacts.map { artifacts ->
+        artifacts.collect { it.id.componentIdentifier }.collect { "${it.group}:${it.module}" as String }.toSet().sort()
+    })
+    bakeArguments.output.set(layout.buildDirectory.dir('generated/help'))
+    argumentProviders.add(bakeArguments)
+    outputs.cacheIf('Output depends only on the declared sources and the baker') { true }
+}
+
+tasks.named('processResources') {
+    from(bakeHelp) {
+        into 'cz/auderis/audatty/app/help'
+    }
+}

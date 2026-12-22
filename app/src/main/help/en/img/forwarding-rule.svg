@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="536" height="312" viewBox="0 0 536 312" font-family="DejaVu Sans" font-size="13" font-weight="bold">
+  <title>The forwarding rule form with numbered callouts for Type, the listen address, the destination and the start failure choice</title>
+  <rect width="536" height="312" fill="#ffffff"/>
+  <image href="screens/forwarding-rule.png" x="40" y="0" width="496" height="312"/>
+  <g fill="none" stroke="#c2410c" stroke-width="2">
+    <rect x="50" y="50" width="472" height="30" rx="4"/>
+    <rect x="50" y="124" width="472" height="68" rx="4"/>
+    <rect x="50" y="200" width="472" height="68" rx="4"/>
+    <rect x="50" y="276" width="472" height="30" rx="4"/>
+    <path d="M30 65 H50 M30 158 H50 M30 234 H50 M30 291 H50"/>
+  </g>
+  <g fill="#c2410c">
+    <circle cx="19" cy="65" r="12"/>
+    <circle cx="19" cy="158" r="12"/>
+    <circle cx="19" cy="234" r="12"/>
+    <circle cx="19" cy="291" r="12"/>
+  </g>
+  <g fill="#ffffff" text-anchor="middle">
+    <text x="19" y="69.5">1</text>
+    <text x="19" y="162.5">2</text>
+    <text x="19" y="238.5">3</text>
+    <text x="19" y="295.5">4</text>
+  </g>
+</svg>

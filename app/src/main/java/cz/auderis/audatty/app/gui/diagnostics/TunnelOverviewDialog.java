@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.diagnostics;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.ssh.SshConnectionPurpose;
@@ -87,6 +88,7 @@ public final class TunnelOverviewDialog {
         dialog.add(new JScrollPane(table), BorderLayout.CENTER);
         dialog.add(footer, BorderLayout.SOUTH);
         dialog.setPreferredSize(new Dimension(1010, 385));
+        HelpSurfaces.attach(dialog, "tunnels.overview");
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
 

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.LegacyCredentialReport;
@@ -49,7 +50,7 @@ final class CredentialMigrationDialog {
                 return;
             }
             Object[] choices = {"I've recovered the credentials and reviewed the commands", "Keep Legacy Settings"};
-            int choice = ResizableOptionPane.showOptionDialog(frame, inventory + "\n" + recovery,
+            int choice = ResizableOptionPane.showOptionDialog(frame, HelpSurfaces.withHelp(inventory + "\n" + recovery, "trust.credential-migration"),
                     "Credential Migration", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                     null, choices, choices[1]);
             if (choice == 0 && appActive.getAsBoolean()) {

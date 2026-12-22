@@ -53,6 +53,7 @@ class MainMenuFactoryTest {
                 action("SSH Host Pins"),
                 action("About Audatty"),
                 action("Exit"),
+                action("Audatty Help"),
                 action("Keyboard Shortcuts"),
                 java.util.List.of(),
                 action("Target Server Snippets"),
@@ -86,7 +87,7 @@ class MainMenuFactoryTest {
                         | Connections panel, Status bar, Session Toolbar | Reset Window Positions
                         Named Tunnels, Tunnel Overview | Connection Probes, Canary Probes | SSH Host Pins, Credential Migration \
                         | AI Access Status, Reset AI Access | Live Communication, Export Incident Evidence
-                        Keyboard Shortcuts, Application Log | About Audatty""");
+                        Audatty Help, Keyboard Shortcuts, Application Log | About Audatty""");
         for (int index = 0; index < menuBar.getMenuCount(); index++) assertMnemonics(menuBar.getMenu(index));
     }
 

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.ssh.hostkey.HostKeyDecision;
 import cz.auderis.audatty.ssh.hostkey.HostKeyIdentity;
@@ -86,7 +87,7 @@ public final class SwingHostKeyPrompt implements HostKeyPrompt {
         scroll.getViewport().setOpaque(false);
         scroll.setPreferredSize(new Dimension(width, Math.min(wrappedHeight, height)));
         body.setCaretPosition(0);
-        return ResizableOptionPane.showOptionDialog(owner, scroll, title, JOptionPane.DEFAULT_OPTION,
+        return ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(scroll, "host-key.prompt"), title, JOptionPane.DEFAULT_OPTION,
                 JOptionPane.WARNING_MESSAGE, null, options, options[options.length - 1]);
     }
 

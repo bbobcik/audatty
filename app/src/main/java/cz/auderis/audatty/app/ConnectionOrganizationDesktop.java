@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.connection.*;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -405,7 +406,7 @@ final class ConnectionOrganizationDesktop {
         }
         var choices = new javax.swing.JComboBox<>(tags.stream().map(cz.auderis.audatty.settings.TagDefinition::label).toArray(String[]::new));
         Object[] select = {"Review Profiles", "Cancel"};
-        if (ResizableOptionPane.showOptionDialog(frame, new Object[]{"Copy the selected profile or group’s Shell Timeout settings to profiles with this tag.", choices},
+        if (ResizableOptionPane.showOptionDialog(frame, HelpSurfaces.withHelp(new Object[]{"Copy the selected profile or group’s Shell Timeout settings to profiles with this tag.", choices}, "tags.copy-timeout"),
                 "Copy Shell Timeout", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, select, select[0]) != 0) return;
         if (access.settings() != base) {
             access.problem(frame, "Copy shell timeout", "EDIT_STALE", "The configuration changed. Review the current settings and try again.");

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.config;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.WorkspaceIcon;
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -84,7 +85,7 @@ final class NotificationSoundDialog {
         panel.add(status, "wmin 0");
         panel.add(play, "top");
         refresh.run();
-        while (ResizableOptionPane.showConfirmDialog(owner, panel, "Notification Sound",
+        while (ResizableOptionPane.showConfirmDialog(owner, HelpSurfaces.withHelp(panel, "settings.notifications"), "Notification Sound",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             if (!custom.isSelected() || !file.getText().isBlank()) {
                 return Optional.of(cue(custom.isSelected(), bundled.isSelected(), file.getText()));

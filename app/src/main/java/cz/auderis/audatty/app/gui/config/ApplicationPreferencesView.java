@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.config;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.config.ConfigurationEditorPanel;
 import cz.auderis.audatty.app.session.SystemSleepCoordinator;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -115,23 +116,23 @@ final class ApplicationPreferencesView extends JPanel
         mcpAuthorizationMode.setLayout(new MigLayout(GuiLayouts.STACKED_CHOICES));
         fontRenderingMode.setLayout(new MigLayout(GuiLayouts.STACKED_CHOICES));
         appearance = visualPanel();
-        tabs.addPage("Appearance", appearance, true);
-        tabs.addPage("Terminal", shellPanel(), true);
-        tabs.addPage("Notifications", notifications, true);
-        tabs.addPage("Workspace", workspacePanel(), true);
-        tabs.addPage("System", systemPanel(), true);
-        tabs.addPage("Presentation", presentationPanel(), true);
-        tabs.addPage("AI Access", mcpPanel(), true);
+        tabs.addPage("Appearance", HelpSurfaces.page(appearance, "settings.appearance"), true);
+        tabs.addPage("Terminal", HelpSurfaces.page(shellPanel(), "settings.terminal"), true);
+        tabs.addPage("Notifications", HelpSurfaces.page(notifications, "settings.notifications"), true);
+        tabs.addPage("Workspace", HelpSurfaces.page(workspacePanel(), "settings.workspace"), true);
+        tabs.addPage("System", HelpSurfaces.page(systemPanel(), "settings.system"), true);
+        tabs.addPage("Presentation", HelpSurfaces.page(presentationPanel(), "settings.presentation"), true);
+        tabs.addPage("AI Access", HelpSurfaces.page(mcpPanel(), "settings.ai-access"), true);
         add(tabs, BorderLayout.CENTER);
         add(buttonPanel(), BorderLayout.SOUTH);
     }
 
     void addSequenceEditor(ConfigurationEditorPanel.SequenceEditor catalog) {
-        tabs.addPage("Input Sequences", catalog.view(), false);
+        tabs.addPage("Input Sequences", HelpSurfaces.page(catalog.view(), "settings.sequences"), false);
     }
 
     void addSnippetVariables(javax.swing.JComponent variables) {
-        tabs.addPage("Snippet Variables", variables, false);
+        tabs.addPage("Snippet Variables", HelpSurfaces.page(variables, "settings.variables"), false);
     }
 
     void addDisplayAppearance(DisplayAppearanceButton button) {

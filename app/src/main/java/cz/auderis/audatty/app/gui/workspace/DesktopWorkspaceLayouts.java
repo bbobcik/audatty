@@ -51,7 +51,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import javax.swing.Action;
-import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
@@ -213,7 +212,7 @@ public final class DesktopWorkspaceLayouts {
         return overviewPlacement;
     }
 
-    public void place(JDialog dialog, DialogPlacementPreferences.Type type) {
+    public void place(Window dialog, DialogPlacementPreferences.Type type) {
         dialogPlacements.show(dialog, type);
     }
 
@@ -563,7 +562,7 @@ public final class DesktopWorkspaceLayouts {
         if (DisplaySetup.current().isEmpty()) return false;
         if (mainWindowPositions != null) mainWindowPositions.rebaseline();
         for (var window : Window.getWindows()) {
-            if (window.isShowing() && ownsWindow(window) && (window instanceof JFrame || window instanceof javax.swing.JDialog)) {
+            if (window.isShowing() && (ownsWindow(window) || dialogPlacements.manages(window)) && (window instanceof JFrame || window instanceof javax.swing.JDialog)) {
                 WindowPlacementSupport.recover(window);
             }
         }

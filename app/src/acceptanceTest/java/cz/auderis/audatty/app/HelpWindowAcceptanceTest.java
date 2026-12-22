@@ -1,0 +1,133 @@
+package cz.auderis.audatty.app;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.swing.JEditorPane;
+import javax.swing.JFrame;
+import javax.swing.JTextField;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dialog;
+import java.awt.Window;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class HelpWindowAcceptanceTest {
+    @TempDir Path home;
+
+    @Test
+    void opensOneWindowThatSearchesAndClosesWithTheApplication() throws Exception {
+        JFrame[] help = new JFrame[1];
+        try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> {
+            throw new AssertionError("No connection is needed");
+        })) {
+            edt(() -> menuItem(app.frame, "Audatty Help").doClick());
+            edt(() -> {
+                help[0] = helpWindows().getFirst();
+                assertThat(help[0].getModalExclusionType()).isEqualTo(Dialog.ModalExclusionType.APPLICATION_EXCLUDE);
+                assertThat(page(help[0]).getAccessibleContext().getAccessibleName()).isEqualTo("Contents");
+                var search = components(help[0]).filter(JTextField.class::isInstance).map(JTextField.class::cast)
+                        .filter(field -> "Search help".equals(field.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
+                search.setText("host key");
+                search.postActionEvent();
+                assertThat(help[0].getTitle()).endsWith(" – Audatty Help").isNotEqualTo("Audatty Help");
+            });
+            edt(() -> menuItem(app.frame, "Audatty Help").doClick());
+            edt(() -> {
+                assertThat(helpWindows()).hasSize(1);
+                assertThat(page(help[0]).getAccessibleContext().getAccessibleName()).isEqualTo("Contents");
+            });
+        }
+        edt(() -> assertThat(help[0].isDisplayable()).isFalse());
+    }
+
+    @Test
+    void namesEveryCommandThatAPageRefersTo() throws Exception {
+        var library = cz.auderis.audatty.app.help.HelpLibrary.load();
+        try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> {
+            throw new AssertionError("No connection is needed");
+        })) {
+            var unknown = new java.util.ArrayList<String>();
+            for (var section : library.sections()) {
+                for (var topic : section.topics()) {
+                    String html = library.html(topic.id());
+                    edt(() -> {
+                        new cz.auderis.audatty.app.gui.help.MenuHelpReferences(app.frame.getJMenuBar())
+                                .resolve(html, command -> unknown.add(topic.id() + " " + command));
+                    });
+                }
+            }
+            assertThat(unknown).isEmpty();
+        }
+    }
+
+    @Test
+    void opensTheTopicOfAModalDialogAndOfTheTerminal() throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> new cz.auderis.audatty.ssh.SshShellSession() {
+            @Override public cz.auderis.audatty.ssh.SshConnectionState state() { return cz.auderis.audatty.ssh.SshConnectionState.CONNECTED; }
+            @Override public void write(byte[] bytes) { }
+            @Override public void resize(cz.auderis.audatty.terminal.core.TerminalSize size) { }
+            @Override public void close() { }
+        })) {
+            javax.swing.SwingUtilities.invokeLater(() -> menuItem(app.frame, "New Connection…").doClick(0));
+            var connect = app.dialog("Connect");
+            await(() -> connect.getMostRecentFocusOwner() != null && connect.getMostRecentFocusOwner().isFocusOwner());
+            edt(() -> press(connect.getMostRecentFocusOwner(), KeyEvent.VK_F1, 0));
+            await(() -> shows("Make your first connection"));
+            edt(() -> helpWindows().getFirst().dispose());
+            edt(() -> buttons(connect).filter(button -> "Help".equals(button.getText())).findFirst().orElseThrow().doClick(0));
+            await(() -> shows("Make your first connection"));
+            edt(() -> {
+                helpWindows().getFirst().dispose();
+                connect.dispose();
+            });
+
+            app.open("gateway");
+            await(() -> app.sessions().anyMatch(
+                    session -> session.status().connectionState() == cz.auderis.audatty.ssh.SshConnectionState.CONNECTED));
+            var terminal = edt(() -> app.sessions().findFirst().orElseThrow().terminalPanel());
+            edt(() -> {
+                app.frame.toFront();
+                terminal.requestFocusInWindow();
+            });
+            await(terminal::isFocusOwner);
+            edt(() -> {
+                press(terminal, KeyEvent.VK_F1, 0);
+                assertThat(helpWindows()).isEmpty();
+                press(terminal, KeyEvent.VK_H, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
+            });
+            await(() -> shows("Special keys and Hold Shell"));
+        }
+    }
+
+    private static void press(Component target, int key, int modifiers) {
+        target.dispatchEvent(new KeyEvent(target, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), modifiers, key,
+                KeyEvent.CHAR_UNDEFINED));
+    }
+
+    private static boolean shows(String title) {
+        return helpWindows().stream().anyMatch(window -> title.equals(page(window).getAccessibleContext().getAccessibleName()));
+    }
+
+    private static List<JFrame> helpWindows() {
+        return Arrays.stream(Window.getWindows()).filter(JFrame.class::isInstance).map(JFrame.class::cast)
+                .filter(frame -> frame.isShowing() && frame.getTitle().endsWith("Audatty Help")).toList();
+    }
+
+    private static JEditorPane page(JFrame window) {
+        return components(window).filter(JEditorPane.class::isInstance).map(JEditorPane.class::cast).findFirst().orElseThrow();
+    }
+
+    private static Stream<Component> components(Container container) {
+        return Arrays.stream(container.getComponents()).flatMap(child ->
+                child instanceof Container nested ? Stream.concat(Stream.of(child), components(nested)) : Stream.of(child));
+    }
+}

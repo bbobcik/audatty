@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.mcp;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 
 import javax.swing.JButton;
@@ -32,7 +33,7 @@ public final class PermanentMcpTokenDialog {
         try {
             ResizableOptionPane.showMessageDialog(owner, new Object[]{
                     "Copy this token now. To get a new value later, rotate the token.",
-                    "HTTP header: " + header, value, copy, feedback, listenerStatus
+                    "HTTP header: " + header, value, copy, feedback, listenerStatus, HelpSurfaces.row("ai.token")
             }, "Permanent MCP Token", JOptionPane.INFORMATION_MESSAGE);
         } finally {
             value.setText("");

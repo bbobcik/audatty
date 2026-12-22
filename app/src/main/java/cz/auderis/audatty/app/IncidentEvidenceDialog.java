@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 
 import cz.auderis.audatty.app.session.CommandRanges;
@@ -168,7 +169,7 @@ final class IncidentEvidenceDialog {
         pane.add(new JScrollPane(text), "grow, wrap");
         pane.add(redact, "align left");
         Object[] actions = {"Save As…", "Back", "Cancel"};
-        int action = ResizableOptionPane.showOptionDialog(owner, pane, "Review Incident Evidence", JOptionPane.DEFAULT_OPTION,
+        int action = ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(pane, "diagnostics.evidence"), "Review Incident Evidence", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.PLAIN_MESSAGE, null, actions, actions[1]);
         if (action == 0) {
             save(owner, text.getText(), targetCurrent);
@@ -219,7 +220,7 @@ final class IncidentEvidenceDialog {
 
     private static int choose(Component owner, JPanel pane, String title, String first) {
         Object[] actions = {first, "Cancel"};
-        return ResizableOptionPane.showOptionDialog(owner, pane, title, JOptionPane.DEFAULT_OPTION,
+        return ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(pane, "diagnostics.evidence"), title, JOptionPane.DEFAULT_OPTION,
                 JOptionPane.PLAIN_MESSAGE, null, actions, actions[1]);
     }
 

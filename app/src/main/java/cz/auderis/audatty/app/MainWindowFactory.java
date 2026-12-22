@@ -32,6 +32,7 @@ import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
 import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
 import cz.auderis.audatty.app.workspace.WorkspaceProfile;
+import cz.auderis.audatty.app.gui.help.HelpDesktop;
 import cz.auderis.audatty.app.workspace.DialogPlacementPreferences;
 import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
@@ -145,6 +146,7 @@ public final class MainWindowFactory {
     private MainWindowShellPanel shellPanel;
     private JFrame mainFrame;
     private DesktopWorkspaceLayouts workspaceLayouts;
+    private HelpDesktop help;
     private DesktopSessionInteraction interaction;
     private DesktopSessionControls controls;
     private DesktopMenuActions commands;
@@ -365,6 +367,7 @@ public final class MainWindowFactory {
             @Override public void persistMainWindowLayout(ApplicationSettings settings) { MainWindowFactory.this.persistMainWindowLayout(settings); }
             @Override public void refreshActionState() { MainWindowFactory.this.refreshActionState(); }
         }, sensitiveTextVault, sftpTransferService, mcpSessionLifecycleService, namedForwarding, mcpRuntime, log);
+        help = new HelpDesktop(mainFrame, window -> workspaceLayouts.place(window, DialogPlacementPreferences.Type.HELP));
         commands = new DesktopMenuActions(mainMenuFactory, settingsStore, knownHosts, mcpSessionRegistry,
                 new DesktopMenuActions.Desktop() {
             @Override public void showPreferencesDialog(JFrame frame) { MainWindowFactory.this.showPreferencesDialog(frame); }
@@ -389,6 +392,7 @@ public final class MainWindowFactory {
             @Override public void toggleSessionAttention(ActiveSessionNode session) { controls.toggleSessionAttention(session); }
             @Override public void showSessionSettings(ActiveSessionNode session) { controls.showSessionSettings(session); }
             @Override public void showTunnelOverview(JFrame frame) { operatorTools.showTunnelOverview(frame); }
+            @Override public HelpDesktop help() { return help; }
             @Override public void showConnectFlow(JFrame frame) { MainWindowFactory.this.showConnectFlow(frame); }
             @Override public Optional<Object> selectedUserObject() { return MainWindowFactory.this.selectedUserObject(); }
             @Override public ConnectionNodeKey connectionNodeKey(Object value) { return connections.connectionNodeKey(value); }

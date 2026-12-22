@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.connection;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.SensitiveTextDialog;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
@@ -99,6 +100,7 @@ public final class ConnectDialog {
             useKey.addActionListener(event -> syncFields());
             useChallenge.addActionListener(event -> syncFields());
             dialog.setContentPane(content(cancel));
+            HelpSurfaces.attach(dialog, "connection.new");
             dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             dialog.addWindowListener(new WindowAdapter() {
                 @Override public void windowClosing(WindowEvent event) {

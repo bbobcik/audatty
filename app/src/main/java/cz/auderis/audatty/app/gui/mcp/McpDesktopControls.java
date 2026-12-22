@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.mcp;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.dialog.SensitiveTextDialog;
@@ -60,7 +61,7 @@ public final class McpDesktopControls {
                         ? new Object[]{"Generate Permanent Token", "Close"}
                         : new Object[]{"Generate Permanent Token", "Enter Temporary Token", "Close"}
                     : new Object[]{"Rotate Token", "Revoke Token", "Close"};
-            int choice = ResizableOptionPane.showOptionDialog(frame, details + "\nPermanent token: " + credential,
+            int choice = ResizableOptionPane.showOptionDialog(frame, HelpSurfaces.withHelp(details + "\nPermanent token: " + credential, "ai.status"),
                     "AI Access Status", JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE,
                     null, choices, choices[choices.length - 1]);
             if (choice == 0) {
@@ -84,7 +85,7 @@ public final class McpDesktopControls {
 
     private static boolean confirmMcpTokenChange(JFrame frame, String action, String message) {
         Object[] choices = {action, "Cancel"};
-        return ResizableOptionPane.showOptionDialog(frame, message, "AI Access Status", JOptionPane.DEFAULT_OPTION,
+        return ResizableOptionPane.showOptionDialog(frame, HelpSurfaces.withHelp(message, "ai.status"), "AI Access Status", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.WARNING_MESSAGE, null, choices, choices[1]) == 0;
     }
 

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.connection;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.GuiPalette;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.TagDefinition;
@@ -87,7 +88,7 @@ public final class ConnectionTagDialog {
             form.add(new JScrollPane(groups));
         }
         Object[] options = {"Save Tags", "Cancel"};
-        int choice = ResizableOptionPane.showOptionDialog(owner, form, "Edit Tags",
+        int choice = ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(form, "tags.edit"), "Edit Tags",
                 JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
         if (choice != 0) {
             return null;

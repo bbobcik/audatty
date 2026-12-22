@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.shell;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import net.miginfocom.swing.MigLayout;
 
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /** Lists the shortcuts of the current menus, followed by keys that have no menu command. */
 public final class KeyboardShortcuts {
@@ -49,17 +51,21 @@ public final class KeyboardShortcuts {
         var size = scroll.getPreferredSize();
         scroll.setPreferredSize(new Dimension(size.width + scroll.getVerticalScrollBar().getPreferredSize().width, Math.min(size.height, MAX_HEIGHT)));
         Object[] options = {"Close"};
-        ResizableOptionPane.showOptionDialog(frame, scroll, "Keyboard Shortcuts", JOptionPane.DEFAULT_OPTION,
+        ResizableOptionPane.showOptionDialog(frame, HelpSurfaces.withHelp(scroll, "help.shortcuts"), "Keyboard Shortcuts", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
     }
 
     public static Map<String, List<Shortcut>> shortcuts(JMenuBar menuBar) {
+        return shortcuts(menuBar, JMenuItem::getText);
+    }
+
+    public static Map<String, List<Shortcut>> shortcuts(JMenuBar menuBar, Function<JMenuItem, String> label) {
         var groups = new LinkedHashMap<String, List<Shortcut>>();
         var menus = new ArrayList<Shortcut>();
         for (int index = 0; index < menuBar.getMenuCount(); index++) {
             var menu = menuBar.getMenu(index);
             var entries = new ArrayList<Shortcut>();
-            collect(menu, entries);
+            collect(menu, entries, label);
             if (!entries.isEmpty()) groups.put(menu.getText(), entries);
             if (menu.getMnemonic() != 0) {
                 menus.add(new Shortcut("Alt+" + KeyEvent.getKeyText(menu.getMnemonic()), menu.getText() + " menu"));
@@ -74,17 +80,17 @@ public final class KeyboardShortcuts {
         return groups;
     }
 
-    private static void collect(JMenu menu, List<Shortcut> entries) {
+    private static void collect(JMenu menu, List<Shortcut> entries, Function<JMenuItem, String> label) {
         for (var component : menu.getMenuComponents()) {
             if (component instanceof JMenu child) {
-                collect(child, entries);
+                collect(child, entries, label);
             } else if (component instanceof JMenuItem item && item.getAccelerator() != null) {
-                entries.add(new Shortcut(text(item.getAccelerator()), item.getText()));
+                entries.add(new Shortcut(text(item.getAccelerator()), label.apply(item)));
             }
         }
     }
 
-    static String text(KeyStroke stroke) {
+    public static String text(KeyStroke stroke) {
         String key = stroke.getKeyCode() == KeyEvent.VK_COMMA ? "," : KeyEvent.getKeyText(stroke.getKeyCode());
         String modifiers = InputEvent.getModifiersExText(stroke.getModifiers()
                 & (InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.META_DOWN_MASK));

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.session;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 import cz.auderis.audatty.app.session.TerminalClipboardRequest;
@@ -60,7 +61,7 @@ public final class RemoteTerminalRequests {
         var destination = new javax.swing.JTextField(uri.get().toString(), 42);
         destination.setEditable(false);
         Object[] options = {"Open Link", "Cancel"};
-        var prompt = new JOptionPane(new Object[]{"Open this link in your browser?", session.targetLabel(), destination},
+        var prompt = new JOptionPane(HelpSurfaces.withHelp(new Object[]{"Open this link in your browser?", session.targetLabel(), destination}, "terminal.requests"),
                 JOptionPane.QUESTION_MESSAGE, JOptionPane.DEFAULT_OPTION, null, options, options[1]);
         this.prompt.accept(session, ResizableOptionPane.createDialog(prompt, frame, "Open Link"));
         if (!options[0].equals(prompt.getValue())) {
@@ -97,7 +98,7 @@ public final class RemoteTerminalRequests {
                                                          .substring(0, 500) + "\n..." : request.text();
         Object[] options = {"Allow", "Deny"};
         JOptionPane pane = new JOptionPane(
-                /* language=text */ """
+                HelpSurfaces.withHelp(/* language=text */ """
                         Allow remote application to write the local clipboard?
 
                         Selection: %s
@@ -106,7 +107,7 @@ public final class RemoteTerminalRequests {
 
                         %s""".formatted(request.selection()
                                                .isBlank() ? "default" : request.selection(), request.characterCount(), request.lineCount(),
-                        preview), JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null, options, options[1]);
+                        preview), "terminal.requests"), JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null, options, options[1]);
         prompt.accept(session, ResizableOptionPane.createDialog(pane, frame, "Remote Clipboard Request"));
         if (!options[0].equals(pane.getValue())
                 || !liveSession.test(session) || !isCurrent.getAsBoolean()) {

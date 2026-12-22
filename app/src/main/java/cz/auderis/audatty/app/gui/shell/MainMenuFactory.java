@@ -64,6 +64,7 @@ public final class MainMenuFactory {
             Action hostPinsAction,
             Action aboutAction,
             Action exitAction,
+            Action helpAction,
             Action shortcutHelpAction,
             List<Action> presentationModes,
             Action serverSnippets,
@@ -71,6 +72,77 @@ public final class MainMenuFactory {
             WorkspaceActions workspace,
             SessionActions sessionActions
     ) {
+        identify(findProfilesAction, "connection.find");
+        identify(manageTagsAction, "tags.manage");
+        identify(editTagsAction, "tags.edit");
+        identify(tagRelationshipsAction, "tags.relationships");
+        identify(tagTimeoutAction, "tags.copy-timeout");
+        identify(renameGroupAction, "connection.rename-group");
+        identify(moveGroupAction, "connection.move-group");
+        identify(removeGroupAction, "connection.remove-group");
+        identify(fileInventoryAction, "connection.file-inventory");
+        identify(findAction, "terminal.find");
+        identify(captureAction, "terminal.capture");
+        identify(commandHistoryAction, "terminal.history");
+        identify(environmentAction, "connection.environment");
+        identify(probesAction, "probes.connection");
+        identify(canaryProbesAction, "probes.canary");
+        identify(tunnelAction, "tunnels.named");
+        identify(omniCommandAction, "app.omni");
+        identify(searchSessionsAction, "session.search");
+        identify(saveWorkspaceAction, "workspace.save");
+        identify(restoreWorkspaceAction, "workspace.open");
+        identify(preferencesAction, "application.preferences");
+        identify(focusConnectionTreeAction, "connection.focus-tree");
+        identify(diagnosticsAction, "help.log");
+        identify(liveCommunicationAction, "diagnostics.live");
+        identify(incidentEvidenceAction, "diagnostics.evidence");
+        identify(mcpStatusAction, "ai.status");
+        identify(resetMcpAccessAction, "ai.reset");
+        identify(credentialMigrationAction, "trust.credential-migration");
+        identify(hostPinsAction, "trust.host-pins");
+        identify(aboutAction, "help.about");
+        identify(exitAction, "application.exit");
+        identify(helpAction, "help.contents");
+        identify(shortcutHelpAction, "help.shortcuts");
+        identify(serverSnippets, "shell.snippets");
+        identify(holdShell, "shell.hold");
+        identify(actions.connect(), "connection.new");
+        identify(actions.openProfile(), "connection.open");
+        identify(actions.addServer(), "connection.add-profile");
+        identify(actions.addGroup(), "connection.add-group");
+        identify(actions.editProfile(), "connection.edit-profile");
+        identify(actions.duplicateNode(), "connection.duplicate");
+        identify(actions.moveUp(), "connection.move-up");
+        identify(actions.moveDown(), "connection.move-down");
+        identify(actions.removeProfile(), "connection.remove-profile");
+        identify(actions.reconnect(), "connection.reconnect");
+        identify(actions.disconnect(), "connection.disconnect");
+        identify(actions.detachSession(), "session.window");
+        identify(actions.closeSession(), "session.close");
+        identify(actions.copy(), "terminal.copy");
+        identify(actions.paste(), "terminal.paste");
+        identify(actions.commandEditor(), "session.editor");
+        identify(actions.inputSequences(), "session.inputSequences");
+        identify(actions.sftp(), "session.sftp");
+        identify(actions.specialKeyMode(), "terminal.special-keys");
+        identify(actions.sessionDiagnostics(), "session.inspector");
+        identify(sessionActions.notifyMe(), "session.notify");
+        identify(sessionActions.settings(), "session.settings");
+        identify(sessionActions.tunnelOverview(), "tunnels.overview");
+        identify(workspace.overview(), "session.overview");
+        identify(workspace.terminalFullScreen(), "view.full-screen");
+        identify(actions.presentationMode(), "view.presentation");
+        identify(workspace.compact(), "workspace.compact");
+        identify(workspace.fitColumns(), "view.fit-columns");
+        identify(workspace.connections(), "view.connections");
+        identify(workspace.statusBar(), "view.status-bar");
+        identify(workspace.sessionToolbar(), "view.session-toolbar");
+        identify(workspace.resetPositions(), "view.reset-positions");
+        identify(workspace.saveAs(), "workspace.save-as");
+        identify(workspace.manageProfiles(), "workspace.manage");
+        for (Action mode : presentationModes) identify(mode, "view.keystrokes." + presentationModes.indexOf(mode));
+        MenuCommands.identify(terminalSelectionMenu, "terminal.selection");
         var menuBar = new JMenuBar();
         var audatty = menu("Audatty", omniCommandAction, preferencesAction);
         audatty.setMnemonic(KeyEvent.VK_A);
@@ -85,10 +157,14 @@ public final class MainMenuFactory {
         addItems(connections, actions.addServer(), actions.addGroup());
         connections.addSeparator();
         addItems(connections, actions.editProfile(), environmentAction, actions.duplicateNode());
-        connections.add(menu("Organize", renameGroupAction, moveGroupAction, actions.moveUp(), actions.moveDown()));
+        var organize = menu("Organize", renameGroupAction, moveGroupAction, actions.moveUp(), actions.moveDown());
+        MenuCommands.identify(organize, "connection.organize");
+        connections.add(organize);
         addItems(connections, actions.removeProfile(), removeGroupAction);
         connections.addSeparator();
-        connections.add(menu("Tags", editTagsAction, manageTagsAction, tagRelationshipsAction, tagTimeoutAction));
+        var tags = menu("Tags", editTagsAction, manageTagsAction, tagRelationshipsAction, tagTimeoutAction);
+        MenuCommands.identify(tags, "tags.menu");
+        connections.add(tags);
         addItems(connections, fileInventoryAction);
 
         var session = menu("Session", actions.reconnect(), actions.disconnect(), actions.detachSession(), actions.closeSession());
@@ -101,6 +177,7 @@ public final class MainMenuFactory {
         session.addSeparator();
         addItems(session, actions.commandEditor(), actions.inputSequences(), actions.sftp());
         var shell = menu("Shell", holdShell);
+        MenuCommands.identify(shell, "shell.menu");
         shell.add(new JCheckBoxMenuItem(actions.specialKeyMode()));
         addItems(shell, serverSnippets);
         session.add(shell);
@@ -115,6 +192,7 @@ public final class MainMenuFactory {
         if (workspace.terminalFullScreen() != null) addItems(view, workspace.terminalFullScreen());
         view.add(new JCheckBoxMenuItem(actions.presentationMode()));
         var keystrokes = new JMenu("Presentation Keystrokes");
+        MenuCommands.identify(keystrokes, "view.keystrokes");
         var choices = new ButtonGroup();
         for (Action mode : presentationModes) {
             var item = new JRadioButtonMenuItem(mode);
@@ -144,7 +222,7 @@ public final class MainMenuFactory {
         tools.addSeparator();
         addItems(tools, liveCommunicationAction, incidentEvidenceAction);
 
-        var help = menu("Help", shortcutHelpAction, diagnosticsAction);
+        var help = menu("Help", helpAction, shortcutHelpAction, diagnosticsAction);
         help.setMnemonic(KeyEvent.VK_H);
         help.addSeparator();
         addItems(help, aboutAction);
@@ -153,6 +231,10 @@ public final class MainMenuFactory {
             menuBar.add(group);
         }
         return menuBar;
+    }
+
+    private static void identify(Action action, String id) {
+        if (action != null) MenuCommands.identify(action, id);
     }
 
     private static JMenu menu(String title, Action... actions) {

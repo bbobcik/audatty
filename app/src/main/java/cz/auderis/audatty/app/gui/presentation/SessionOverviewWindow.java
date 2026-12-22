@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.presentation;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.GuiDefaults;
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
 import cz.auderis.audatty.app.gui.shell.WindowPlacementSupport;
@@ -154,6 +155,7 @@ public final class SessionOverviewWindow extends JDialog {
         if (!isShowing()) {
             updateModel();
             chooseInitialCandidate();
+            HelpSurfaces.attach(this, "session.overview");
             setVisible(true);
         }
         toFront();

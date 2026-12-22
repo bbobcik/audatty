@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.dialog;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalTextMatch;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
@@ -63,6 +64,7 @@ public final class TerminalFindDialog extends JDialog {
         content.add(new JButton(close), "wrap");
         content.add(status, "span, growx");
         setContentPane(content);
+        HelpSurfaces.mark(getRootPane(), "terminal.find");
         getRootPane().setDefaultButton(nextButton);
         getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
                      .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), close.command().key());

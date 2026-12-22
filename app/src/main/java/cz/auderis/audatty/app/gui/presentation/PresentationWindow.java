@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.presentation;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.AudattyArtwork;
 import cz.auderis.audatty.app.gui.dialog.FontChoice;
 
@@ -96,6 +97,7 @@ public final class PresentationWindow extends JFrame {
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setContentPane(contentPanel);
+        HelpSurfaces.mark(getRootPane(), "view.presentation");
         setMinimumSize(new Dimension(360, 200));
         setLocationByPlatform(true);
         configureTitleLabel();

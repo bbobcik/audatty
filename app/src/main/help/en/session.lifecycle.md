@@ -1,0 +1,35 @@
+# Connect, disconnect, reconnect and close
+
+A session is one connection with its terminal, and it stays in the tree until you close it.
+
+![](img/session-states.svg)
+
+## Commands
+
+| Command | Effect | Asks first |
+|---|---|---|
+| {menu:connection.reconnect} | Connects a disconnected or failed session again | No |
+| {menu:connection.disconnect} | Ends the remote shell and keeps the terminal text | Yes |
+| {menu:session.close} | Removes the session and its terminal text | Yes, while connected |
+| {menu:application.exit} | Closes all sessions and Audatty | Yes, while sessions or transfers are active |
+
+Disconnecting ends the remote shell, and programs that run in it may stop.
+
+## After a failed connection
+
+The terminal area shows the reason.
+**Retry** or **Reconnect** uses the current profile and asks for credentials again.
+If the destination of the profile changed, a new session replaces the failed one.
+A connection through a route must be reviewed again.
+
+## After the computer sleeps
+
+Audatty closes SSH connections when the computer goes to sleep.
+The setting **After system sleep** on the **System** page decides whether it reconnects.
+Automatic reconnect works only with a private key that needs no passphrase and a direct connection.
+
+## Related topics
+
+- {topic:trouble.network}
+- {topic:session.keepalive}
+- {topic:settings.system}

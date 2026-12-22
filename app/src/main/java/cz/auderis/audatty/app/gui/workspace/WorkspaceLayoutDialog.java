@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.workspace;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.workspace.WorkspaceProfile;
 import cz.auderis.audatty.app.workspace.WorkspaceLayout;
 import cz.auderis.audatty.app.launch.LaunchIntent;
@@ -59,7 +60,7 @@ public final class WorkspaceLayoutDialog {
         while (true) {
             Object[] form = omissions == null ? new Object[]{nameLabel, name, includeLayout, scroll}
                     : new Object[]{nameLabel, name, includeLayout, scroll, omissions};
-            if (ResizableOptionPane.showOptionDialog(owner, form, "Save Workspace", JOptionPane.DEFAULT_OPTION,
+            if (ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(form, "workspace.save"), "Save Workspace", JOptionPane.DEFAULT_OPTION,
                     JOptionPane.PLAIN_MESSAGE, null, options, options[1]) != 0) return Optional.empty();
             try {
                 String title = name.getText().strip();
@@ -88,7 +89,7 @@ public final class WorkspaceLayoutDialog {
         if (existing.isPresent()) preview += "\n\nPreviously saved sessions\n" + profileSummary(existing.get());
         Object[] choices = existing.isPresent() ? new Object[]{"Replace", "Save With New Name…", "Cancel"}
                 : new Object[]{"Save Workspace", "Cancel"};
-        int result = ResizableOptionPane.showOptionDialog(owner, textArea(preview, 12), "Review Workspace Profile",
+        int result = ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(textArea(preview, 12), "workspace.open"), "Review Workspace Profile",
                 JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[choices.length - 1]);
         if (result == 0) return SaveDecision.SAVE;
         return result == 1 && existing.isPresent() ? SaveDecision.NEW_NAME : SaveDecision.CANCEL;

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.probe;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.connection.ConnectionInventory;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
@@ -177,6 +178,7 @@ public final class CanaryProbeDialog {
             });
             dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
             refresh();
+            HelpSurfaces.attach(dialog, "probes.canary");
             dialog.pack();
             dialog.setLocationRelativeTo(dialog.getOwner());
             dialog.setVisible(true);

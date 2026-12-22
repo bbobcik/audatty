@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.SensitiveTextDialog;
 
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
@@ -112,6 +113,7 @@ final class InputSequenceDialog extends JDialog {
         add(controls, BorderLayout.SOUTH);
         target.onTargetChanged(this::refreshRows);
         getContentPane().setPreferredSize(new Dimension(790, 435));
+        HelpSurfaces.attach(this, "session.inputSequences");
         pack();
         setLocationRelativeTo(owner);
         refreshRows();
@@ -266,7 +268,7 @@ final class InputSequenceDialog extends JDialog {
             preview.load(destination + "\n\n" + expanded.get());
             preview.setEditable(false);
             Object[] choices = {enter ? sendAndEnter.getText() : send.getText(), "Cancel"};
-            if (ResizableOptionPane.showOptionDialog(this, preview, "Review Procedure",
+            if (ResizableOptionPane.showOptionDialog(this, HelpSurfaces.withHelp(preview, "session.inputSequences"), "Review Procedure",
                     JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0) {
                 coordinator.replayInputSequence(expanded.get(), enter, current);
             }

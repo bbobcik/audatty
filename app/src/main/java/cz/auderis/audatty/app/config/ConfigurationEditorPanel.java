@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.config;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.SettingsTabs;
 import net.miginfocom.swing.MigLayout;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -63,12 +64,13 @@ public final class ConfigurationEditorPanel extends JPanel {
     }
 
     private JPanel buttonRow() {
-        JPanel panel = new JPanel(new MigLayout("insets 6 6 6 6, fillx", "[0,grow,fill][][]", ""));
+        JPanel panel = new JPanel(new MigLayout("insets 6 6 6 6, fillx", "[0,grow,fill][][][]", ""));
         JButton revertButton = new JButton("Revert All");
         revertButton.addActionListener(event -> discardConfigurationDraft());
         JButton saveButton = new JButton("Save All");
         saveButton.addActionListener(event -> saveAll());
         panel.add(feedback);
+        panel.add(HelpSurfaces.button());
         panel.add(revertButton);
         panel.add(saveButton);
         Runnable updateAvailability = () -> {

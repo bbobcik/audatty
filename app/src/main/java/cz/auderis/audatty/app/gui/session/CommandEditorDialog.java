@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.session;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
 
 import cz.auderis.audatty.mcp.api.McpStagedCommand;
@@ -63,6 +64,7 @@ public final class CommandEditorDialog extends JDialog {
 
         setDefaultCloseOperation(HIDE_ON_CLOSE);
         setContentPane(contentPane());
+        HelpSurfaces.attach(this, "session.editor");
         target.onTargetChanged(this::updateButtons);
         pack();
         setLocationRelativeTo(owner);

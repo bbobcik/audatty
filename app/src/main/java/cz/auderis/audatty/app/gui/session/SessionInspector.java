@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.session;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.sftp.SftpInitialDirectory;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 
@@ -97,6 +98,7 @@ public final class SessionInspector {
             @Override public void windowClosed(WindowEvent event) { timer.stop(); }
         });
         refresh.run();
+        HelpSurfaces.attach(dialog, "session.inspector");
         cz.auderis.audatty.app.gui.GuiLayouts.packEditor(dialog, 700, 380);
         dialog.setLocationRelativeTo(owner);
         return dialog;

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.probe;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -239,6 +240,7 @@ public final class HumanProbeDialog {
             @Override public void windowClosed(WindowEvent event) { action.cancel(); }
         });
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        HelpSurfaces.attach(dialog, "probes.connection");
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);

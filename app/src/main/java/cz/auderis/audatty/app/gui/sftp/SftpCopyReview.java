@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.sftp;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.ssh.SftpCopyJob;
@@ -116,6 +117,7 @@ final class SftpCopyReview {
         content.add(cancel);
         dialog.getRootPane().setDefaultButton(accept);
         dialog.setContentPane(content);
+        HelpSurfaces.attach(dialog, "files.copy-review");
         content.setPreferredSize(new Dimension(760, 410));
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
@@ -149,6 +151,7 @@ final class SftpCopyReview {
         var scroll = new JScrollPane(text);
         scroll.setPreferredSize(new Dimension(800, 500));
         dialog.setContentPane(scroll);
+        HelpSurfaces.attach(dialog, "files.copy-review");
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);

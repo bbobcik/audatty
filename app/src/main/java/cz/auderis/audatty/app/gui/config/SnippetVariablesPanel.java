@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.config;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.ScopedSnippetVariables;
 import java.awt.BorderLayout;
@@ -91,7 +92,7 @@ public final class SnippetVariablesPanel extends JPanel {
         form.add(actions, BorderLayout.SOUTH);
         form.setPreferredSize(new Dimension(540, 300));
         String[] options = {"Save", "Cancel"};
-        while (ResizableOptionPane.showOptionDialog(owner, form, "Snippet Variables", JOptionPane.DEFAULT_OPTION,
+        while (ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(form, "settings.variables"), "Snippet Variables", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.PLAIN_MESSAGE, null, options, options[0]) == 0) {
             if (table.isEditing() && !table.getCellEditor().stopCellEditing()) continue;
             Map<String, String> updated;

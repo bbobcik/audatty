@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.config;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.SessionAttentionSettings;
@@ -76,7 +77,7 @@ public final class ScopedNotificationsPanel extends JPanel {
         try (var draft = new NotificationPreferencesEditFormModel(NotificationPreferencesEdit.from(settings));
              var scope = new BehaviorScope()) {
             NotificationPreferencesEditBindings.install(view, draft, scope);
-            while (ResizableOptionPane.showOptionDialog(owner, view, "Notification Policy", JOptionPane.DEFAULT_OPTION,
+            while (ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(view, "session.notify"), "Notification Policy", JOptionPane.DEFAULT_OPTION,
                     JOptionPane.PLAIN_MESSAGE, null, new String[]{"Apply", "Cancel"}, "Apply") == 0) {
                 if (draft.isCommittable()) return Optional.of(draft.toResult().toSettings());
                 ResizableOptionPane.showMessageDialog(owner, "Enter positive whole seconds for both notification intervals.",

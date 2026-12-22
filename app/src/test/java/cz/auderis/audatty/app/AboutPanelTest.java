@@ -28,7 +28,7 @@ class AboutPanelTest {
     void includesBuildMetadataTransparentMascotAndScrollableCredits() throws Exception {
         LocalDate date = LocalDate.parse(AudattyVersion.buildDate());
         SwingUtilities.invokeAndWait(() -> {
-            var panel = AboutPanel.create();
+            var panel = AboutPanel.create(() -> { });
             var labels = Arrays.stream(panel.getComponents()).filter(JLabel.class::isInstance)
                     .map(JLabel.class::cast).toList();
             assertThat(labels).extracting(JLabel::getText).contains("Audatty", "Library licenses");

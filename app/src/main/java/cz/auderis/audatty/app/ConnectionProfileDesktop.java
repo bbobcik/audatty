@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.connection.*;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.session.SavedConnectionDesktopFlow;
@@ -54,7 +55,7 @@ final class ConnectionProfileDesktop {
                 + java.util.Objects.toString(reviewed.authentication(), "Inherited"), 2, 34);
         details.setEditable(false);
         Object[] options = {"Save Profile", "Cancel"};
-        if (ResizableOptionPane.showOptionDialog(frame, new Object[]{naming, name, details},
+        if (ResizableOptionPane.showOptionDialog(frame, HelpSurfaces.withHelp(new Object[]{naming, name, details}, "connection.save-profile"),
                 "Save as Profile", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE,
                 null, options, options[1]) != 0 || desktop.findNode(temporary) != row || temporary.profile() != reviewed) return;
         try {
@@ -129,7 +130,7 @@ final class ConnectionProfileDesktop {
         dialog.add(group, "growx, wmax 480, wrap");
         dialog.add(new javax.swing.JLabel("The local profile is edited separately from its source."), "span, wrap");
         Object[] options = {"Copy Profile", "Cancel"};
-        if (ResizableOptionPane.showOptionDialog(frame, dialog, "Copy to Local Profile",
+        if (ResizableOptionPane.showOptionDialog(frame, HelpSurfaces.withHelp(dialog, "connection.copy-local"), "Copy to Local Profile",
                 JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]) != 0) return;
 
         var destination = (ConnectionGroupDesktop.Destination) group.getSelectedItem();

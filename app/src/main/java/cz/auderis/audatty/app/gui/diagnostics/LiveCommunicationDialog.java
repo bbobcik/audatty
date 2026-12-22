@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.diagnostics;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureBuffer;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureListener;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationDumpFormatter;
@@ -84,6 +85,7 @@ public final class LiveCommunicationDialog extends JDialog {
         this.scrollPane = new JScrollPane(outputPane);
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setContentPane(contentPanel());
+        HelpSurfaces.attach(this, "diagnostics.live");
         pack();
         setLocationRelativeTo(owner);
         installListenerLifecycle();

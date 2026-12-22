@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.config;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.WorkspaceIcon;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.shell.DisplayObservation;
@@ -104,6 +105,7 @@ public final class DisplayAppearanceDialog {
         contents.add(new JScrollPane(editor), BorderLayout.CENTER);
         contents.add(actions(), BorderLayout.SOUTH);
         dialog.setContentPane(contents);
+        HelpSurfaces.attach(dialog, "settings.display");
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         dialog.setPreferredSize(new Dimension(680, 580));
         dialog.pack();

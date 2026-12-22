@@ -17,6 +17,8 @@ This package assembles the Swing desktop and coordinates application workflows a
 - `gui.session` registers desktop sessions and supplies their live rows and selection to the connection views.
 - `gui.sftp` owns desktop transfer entry points, file-transfer panes, and the copy queue, and `sftp` owns transfer activity and the reviewed initial-directory policy shared across the desktop.
 - `mcp` owns application endpoint registration and authority, and `gui.mcp` owns the desktop approval and token dialogs.
+- `help` loads and searches the baked help topics, and `gui.help` owns the help window and resolves menu paths and shortcuts from the live menu bar.
+- A new window, settings page or menu command needs a `HelpSurfaces` mark or command id that a topic in `app/src/main/help/en/catalog.json` lists as a surface, or an exemption there.
 - The `gui.editor`, `gui.diagnostics`, `gui.presentation`, `gui.forwarding`, and `gui.probe` packages group their respective windows and supporting components.
 - Compiled dependency checks guard the package directions behind the command-receipt interface, supplied session rows, and MCP desktop callbacks.
 

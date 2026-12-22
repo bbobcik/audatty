@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.forwarding;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -159,6 +160,7 @@ public final class NamedForwardingDialog {
         });
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         dialog.getContentPane().setPreferredSize(new java.awt.Dimension(750, 300));
+        HelpSurfaces.attach(dialog, "tunnels.named");
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);

@@ -1,0 +1,179 @@
+{
+  "texts": [
+    {"id": "apache-2.0", "title": "Apache License 2.0", "file": "licenses/apache-2.0.txt"},
+    {"id": "bouncy-castle", "title": "Bouncy Castle License", "file": "licenses/bouncy-castle.txt"},
+    {"id": "checker-qual", "title": "MIT License, Checker Framework", "file": "licenses/checker-qual.txt"},
+    {"id": "dejavu", "title": "DejaVu fonts license", "file": "fonts/LICENSE"},
+    {"id": "epl-2.0", "title": "Eclipse Public License 2.0", "file": "licenses/epl-2.0.txt"},
+    {"id": "gpl-2.0-classpath", "title": "GNU GPL 2.0 with Classpath Exception", "file": "licenses/gpl-2.0-classpath.txt"},
+    {"id": "jackson-bundled", "title": "Licenses of code bundled in Jackson", "file": "licenses/jackson-bundled.txt"},
+    {"id": "jackson-notice", "title": "Jackson notice", "file": "licenses/jackson-notice.txt"},
+    {"id": "jdk-additional", "title": "Additional Java runtime terms", "file": "licenses/jdk-additional.txt"},
+    {"id": "lgpl-2.1", "title": "GNU LGPL 2.1", "file": "licenses/lgpl-2.1.txt"},
+    {"id": "miglayout", "title": "BSD License, MigLayout", "file": "licenses/miglayout.txt"},
+    {"id": "slf4j", "title": "MIT License, SLF4J", "file": "licenses/slf4j.txt"}
+  ],
+  "components": [
+    {
+      "name": "AOP Alliance",
+      "license": "Public domain",
+      "texts": [],
+      "copyright": "",
+      "artifacts": ["aopalliance:aopalliance"]
+    },
+    {
+      "name": "Apache MINA",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0"],
+      "copyright": "Copyright 2004-2026 Apache MINA Project. Includes software developed at The Apache Software Foundation.",
+      "artifacts": ["org.apache.mina:mina-core"]
+    },
+    {
+      "name": "Apache MINA SSHD",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0"],
+      "copyright": "Copyright 2008-2026 The Apache Software Foundation. Includes software developed at The Apache Software Foundation.",
+      "artifacts": ["org.apache.sshd:sshd-common", "org.apache.sshd:sshd-core", "org.apache.sshd:sshd-mina", "org.apache.sshd:sshd-putty", "org.apache.sshd:sshd-sftp"]
+    },
+    {
+      "name": "Bouncy Castle",
+      "license": "Bouncy Castle License",
+      "texts": ["bouncy-castle"],
+      "copyright": "Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc.",
+      "artifacts": ["org.bouncycastle:bcpkix-jdk18on", "org.bouncycastle:bcprov-jdk18on", "org.bouncycastle:bcutil-jdk18on"]
+    },
+    {
+      "name": "Bouncy Castle PGP",
+      "license": "Bouncy Castle + Apache 2.0",
+      "texts": ["bouncy-castle", "apache-2.0"],
+      "copyright": "Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc.",
+      "artifacts": ["org.bouncycastle:bcpg-jdk18on"]
+    },
+    {
+      "name": "Checker Qual",
+      "license": "MIT",
+      "texts": ["checker-qual"],
+      "copyright": "Copyright 2004-present by the Checker Framework developers",
+      "artifacts": ["org.checkerframework:checker-qual"]
+    },
+    {
+      "name": "Corusco",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0"],
+      "copyright": "",
+      "artifacts": ["cz.auderis.corusco:corusco-annotations", "cz.auderis.corusco:corusco-core", "cz.auderis.corusco:corusco-swing"]
+    },
+    {
+      "name": "DejaVu Sans Mono",
+      "license": "Bitstream Vera, Arev, public domain",
+      "texts": ["dejavu"],
+      "copyright": "Copyright (c) 2003 by Bitstream, Inc. Copyright (c) 2006 by Tavmjong Bah.",
+      "artifacts": []
+    },
+    {
+      "name": "Error Prone Annotations",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0"],
+      "copyright": "",
+      "artifacts": ["com.google.errorprone:error_prone_annotations"]
+    },
+    {
+      "name": "FlatLaf",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0"],
+      "copyright": "",
+      "artifacts": ["com.formdev:flatlaf"]
+    },
+    {
+      "name": "Guava and supporting modules",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0"],
+      "copyright": "",
+      "artifacts": ["com.google.guava:guava", "com.google.guava:failureaccess", "com.google.guava:listenablefuture"]
+    },
+    {
+      "name": "Guice",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0"],
+      "copyright": "Copyright 2006-2023 Google, Inc. Includes software developed at The Apache Software Foundation.",
+      "artifacts": ["com.google.inject:guice"]
+    },
+    {
+      "name": "J2ObjC Annotations",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0"],
+      "copyright": "",
+      "artifacts": ["com.google.j2objc:j2objc-annotations"]
+    },
+    {
+      "name": "Jackson",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0", "jackson-notice", "jackson-bundled"],
+      "copyright": "Copyright 2007-, Tatu Saloranta",
+      "artifacts": ["com.fasterxml.jackson.core:jackson-annotations", "com.fasterxml.jackson.core:jackson-core", "com.fasterxml.jackson.core:jackson-databind", "com.fasterxml.jackson.datatype:jackson-datatype-jsr310"]
+    },
+    {
+      "name": "Jakarta Inject",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0"],
+      "copyright": "",
+      "artifacts": ["jakarta.inject:jakarta.inject-api"]
+    },
+    {
+      "name": "Java runtime (Windows application image)",
+      "license": "GPL 2.0 with Classpath Exception",
+      "texts": ["gpl-2.0-classpath", "jdk-additional"],
+      "copyright": "Copyright (c) Oracle and/or its affiliates. The runtime/legal folder of the application image has the notices of its parts.",
+      "artifacts": []
+    },
+    {
+      "name": "JCL over SLF4J",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0"],
+      "copyright": "",
+      "artifacts": ["org.slf4j:jcl-over-slf4j"]
+    },
+    {
+      "name": "JNA",
+      "license": "Apache 2.0 or LGPL 2.1+",
+      "texts": ["apache-2.0", "lgpl-2.1"],
+      "copyright": "",
+      "artifacts": ["net.java.dev.jna:jna"]
+    },
+    {
+      "name": "JSR 305",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0"],
+      "copyright": "",
+      "artifacts": ["com.google.code.findbugs:jsr305"]
+    },
+    {
+      "name": "Logback",
+      "license": "EPL 2.0 or LGPL 2.1",
+      "texts": ["epl-2.0", "lgpl-2.1"],
+      "copyright": "Copyright (C) 1999-2026, QOS.ch",
+      "artifacts": ["ch.qos.logback:logback-classic", "ch.qos.logback:logback-core"]
+    },
+    {
+      "name": "MigLayout",
+      "license": "BSD",
+      "texts": ["miglayout"],
+      "copyright": "Copyright (c) 2004, Mikael Grev, MiG InfoCom AB",
+      "artifacts": ["com.miglayout:miglayout-core", "com.miglayout:miglayout-swing"]
+    },
+    {
+      "name": "picocli",
+      "license": "Apache 2.0",
+      "texts": ["apache-2.0"],
+      "copyright": "Copyright 2017 Remko Popma",
+      "artifacts": ["info.picocli:picocli"]
+    },
+    {
+      "name": "SLF4J",
+      "license": "MIT",
+      "texts": ["slf4j"],
+      "copyright": "Copyright (c) 2004-2023 QOS.ch",
+      "artifacts": ["org.slf4j:slf4j-api"]
+    }
+  ]
+}

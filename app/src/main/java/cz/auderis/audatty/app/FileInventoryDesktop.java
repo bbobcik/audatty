@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.connection.*;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -75,7 +76,7 @@ final class FileInventoryDesktop {
         Object[] choices = active.isPresent()
                 ? new Object[] {"Refresh", "Choose File…", "Disable", "Close"}
                 : new Object[] {"Choose File…", "Close"};
-        int answer = ResizableOptionPane.showOptionDialog(frame, new javax.swing.JScrollPane(details), "File Inventory",
+        int answer = ResizableOptionPane.showOptionDialog(frame, HelpSurfaces.withHelp(new javax.swing.JScrollPane(details), "connection.file-inventory"), "File Inventory",
                 JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[0]);
         if (answer < 0 || answer == choices.length - 1) {
             return;

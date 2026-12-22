@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
@@ -82,6 +83,7 @@ final class KeyEnrollmentDialog {
         body.add(close);
         dialog.add(body, BorderLayout.CENTER);
         dialog.getRootPane().setDefaultButton(close);
+        HelpSurfaces.attach(dialog, "ssh.key-enrollment");
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
     }

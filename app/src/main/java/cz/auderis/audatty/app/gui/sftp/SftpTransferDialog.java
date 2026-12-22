@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.sftp;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.sftp.SftpTransferActivity;
 import cz.auderis.audatty.ssh.SftpTransferService;
@@ -82,6 +83,7 @@ public final class SftpTransferDialog {
         dialog.setAutoRequestFocus(requestFocus);
         dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
         dialog.setContentPane(workspace.component());
+        HelpSurfaces.attach(dialog, "session.sftp");
         dialog.addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent event) { workspace.requestClose(); }
             @Override public void windowClosed(WindowEvent event) {

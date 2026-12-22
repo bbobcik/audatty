@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
+import cz.auderis.audatty.app.help.HelpLibrary;
 import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
@@ -28,10 +29,10 @@ final class AboutPanel {
 
     private AboutPanel() {}
 
-    static JPanel create() {
+    static JPanel create(Runnable licenseTexts) {
         JPanel panel = new JPanel(new MigLayout("insets 12 4 8 12, fill, hidemode 3",
-                "[center]24[grow,fill]", "[]4[]6[]24[]6[grow,fill]"));
-        panel.add(AudattyArtwork.mascot(), "span 1 5, aligny center");
+                "[center]24[grow,fill]", "[]4[]6[]24[]6[grow,fill]6[]"));
+        panel.add(AudattyArtwork.mascot(), "span 1 6, aligny center");
         JLabel title = new JLabel("Audatty");
         title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() * 2.2f));
         panel.add(title, "wrap");
@@ -51,7 +52,10 @@ final class AboutPanel {
         panel.add(heading, "wrap");
         JTable table = licenses();
         heading.setLabelFor(table);
-        panel.add(new JScrollPane(table), "grow");
+        panel.add(new JScrollPane(table), "grow, wrap");
+        JButton texts = new JButton("License Texts…");
+        texts.addActionListener(_ -> licenseTexts.run());
+        panel.add(texts, "align left, growx 0");
         return panel;
     }
 
@@ -70,31 +74,14 @@ final class AboutPanel {
     }
 
     private static JTable licenses() {
-        String apache = "Apache 2.0";
-        String[][] rows = {
-                {"AOP Alliance", "Public domain"},
-                {"Apache MINA", apache},
-                {"Apache MINA SSHD", apache},
-                {"Bouncy Castle", "Bouncy Castle License"},
-                {"Bouncy Castle PGP", "Bouncy Castle + Apache 2.0"},
-                {"Checker Qual", "MIT"},
-                {"Corusco", apache},
-                {"DejaVu Sans Mono", "Bitstream Vera, Arev, public domain"},
-                {"Error Prone Annotations", apache},
-                {"FlatLaf", apache},
-                {"Guava and supporting modules", apache},
-                {"Guice", apache},
-                {"J2ObjC Annotations", apache},
-                {"Jackson", apache},
-                {"Jakarta Inject", apache},
-                {"JCL over SLF4J", apache},
-                {"JNA", "Apache 2.0 or LGPL 2.1+"},
-                {"JSR 305", apache},
-                {"Logback", "EPL 2.0 or LGPL 2.1"},
-                {"MigLayout", "BSD"},
-                {"picocli", apache},
-                {"SLF4J", "MIT"}
-        };
+        String[][] rows;
+        try {
+            rows = HelpLibrary.load().licenses().stream()
+                    .map(license -> new String[]{license.name(), license.license()}).toArray(String[][]::new);
+        } catch (IOException failure) {
+            rows = new String[][]{{OperationDiagnostics.report(log, "Read license list", "HELP_CONTENT_UNAVAILABLE",
+                    "The license list could not be read. Reinstall Audatty to restore it."), ""}};
+        }
         JTable table = new JTable(new DefaultTableModel(rows, new String[]{"Library", "License"}) {
             @Override public boolean isCellEditable(int row, int column) { return false; }
         });

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.connection.ConnectionGroupChange;
 import cz.auderis.audatty.app.gui.connection.GroupNode;
 import cz.auderis.audatty.app.gui.connection.ServerNode;
@@ -175,7 +176,7 @@ final class ConnectionGroupDesktop {
         var choices = new javax.swing.JComboBox<>(destinations);
         choices.getAccessibleContext().setAccessibleName("Destination group");
         Object[] options = {"OK", "Cancel"};
-        if (ResizableOptionPane.showOptionDialog(frame, new Object[]{"Destination group", choices}, title,
+        if (ResizableOptionPane.showOptionDialog(frame, HelpSurfaces.withHelp(new Object[]{"Destination group", choices}, "connection.move-group"), title,
                 JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0], choices) != 0) return null;
         return ((Destination) choices.getSelectedItem()).destination().group();
     }

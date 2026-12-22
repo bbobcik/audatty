@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.config;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.config.ConfigurationEditorPanel;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.ApplicationSettings;
@@ -143,6 +144,7 @@ public final class PreferencesDialog {
             ApplicationMcpPreferencesEditBindings.install(view, session.mcp(), formScope);
 
             shell.dialog().setResizable(true);
+            HelpSurfaces.attach(shell.dialog(), "application.preferences");
             GuiLayouts.packEditor(shell.dialog(), 700, 460);
             shell.dialog()
                  .setLocationRelativeTo(owner);

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.sftp;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.ssh.SftpEndpoint;
@@ -192,7 +193,7 @@ final class SftpFileActions {
         var display = details(text.toString());
         int options = plan.kind() == DELETE ? JOptionPane.WARNING_MESSAGE : JOptionPane.QUESTION_MESSAGE;
         Object[] choices = {label(plan.kind()), "Cancel"};
-        return ResizableOptionPane.showOptionDialog(browser.owner(), display, "Review SFTP " + label(plan.kind()),
+        return ResizableOptionPane.showOptionDialog(browser.owner(), HelpSurfaces.withHelp(display, "files.actions"), "Review SFTP " + label(plan.kind()),
                 JOptionPane.DEFAULT_OPTION, options, null, choices, choices[1]) == 0;
     }
 

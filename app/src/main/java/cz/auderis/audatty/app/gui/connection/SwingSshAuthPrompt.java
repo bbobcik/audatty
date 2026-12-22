@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.connection;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.ssh.SshAuthPrompt;
 import net.miginfocom.swing.MigLayout;
@@ -115,7 +116,7 @@ public final class SwingSshAuthPrompt {
         var scroll = new JScrollPane(panel);
         scroll.setBorder(null);
         scroll.setPreferredSize(new Dimension(380, Math.min(450, panel.getPreferredSize().height + 15)));
-        var pane = new JOptionPane(scroll, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
+        var pane = new JOptionPane(HelpSurfaces.withHelp(scroll, "ssh.auth"), JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
         var dialog = ResizableOptionPane.createDialog(pane, owner, title);
         open.set(dialog);
         try {

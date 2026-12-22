@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.dialog;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import net.miginfocom.swing.MigLayout;
 
@@ -35,7 +36,7 @@ public final class SensitiveTextDialog {
         show.addActionListener(event -> field.setEchoChar(show.isSelected() ? (char) 0 : echo));
         panel.add(show, "wrap");
         try {
-            int result = ResizableOptionPane.showConfirmDialog(owner, panel, title,
+            int result = ResizableOptionPane.showConfirmDialog(owner, HelpSurfaces.withHelp(panel, "sensitive.text"), title,
                     JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
             return result == JOptionPane.OK_OPTION ? Optional.of(field.getPassword()) : Optional.empty();
         } finally {

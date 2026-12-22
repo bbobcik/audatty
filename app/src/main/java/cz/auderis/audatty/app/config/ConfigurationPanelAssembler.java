@@ -67,7 +67,8 @@ public final class ConfigurationPanelAssembler {
                         .peek(this::validate)
                         .filter(contribution -> contribution.appliesTo(context.target()))
                         .forEach(contribution -> {
-                            tabs.addPage(contribution.title(), contribution.create(context), !model.isReadOnly(contribution.id()));
+                            tabs.addPage(contribution.title(), cz.auderis.audatty.app.gui.HelpSurfaces.page(contribution.create(context),
+                                    contribution.id()), !model.isReadOnly(contribution.id()));
                             tabIds.add(contribution.id());
                         });
         return new ConfigurationEditorPanel(context, tabs, tabIds);

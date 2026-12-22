@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 import net.miginfocom.swing.MigLayout;
 
@@ -72,6 +73,7 @@ final class OmniCommandDialog extends JDialog {
         panel.add(destination, "wmin 0, hidemode 3");
         panel.add(status, "wmin 0");
         setContentPane(panel);
+        HelpSurfaces.attach(this, "app.omni");
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
             @Override public void windowOpened(WindowEvent event) { query.requestFocusInWindow(); }

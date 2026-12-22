@@ -23,6 +23,7 @@ import cz.auderis.audatty.app.gui.workspace.DesktopWorkspaceLayouts;
 import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
 import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
 import cz.auderis.audatty.app.gui.sftp.DesktopTransfers;
+import cz.auderis.audatty.app.gui.help.HelpDesktop;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.UiLayoutSettings;
@@ -74,6 +75,7 @@ final class DesktopMenuActions {
         void toggleSessionAttention(ActiveSessionNode session);
         void showSessionSettings(ActiveSessionNode session);
         void showTunnelOverview(JFrame frame);
+        HelpDesktop help();
         void showConnectFlow(JFrame frame);
         Optional<Object> selectedUserObject();
         ConnectionNodeKey connectionNodeKey(Object value);
@@ -259,7 +261,7 @@ final class DesktopMenuActions {
         final Action mcpStatusAction = action("AI Access Status…", () -> desktop.mcpDesktopControls().showMcpStatus(frame));
         final Action resetAccessAction = action("Reset AI Access", () -> desktop.resetMcpAccess(frame));
         final Action aboutAction = action("About Audatty", () -> ResizableOptionPane.showMessageDialog(
-                frame, AboutPanel.create(), "About", JOptionPane.PLAIN_MESSAGE));
+                frame, AboutPanel.create(() -> desktop.help().open("ref.licenses")), "About", JOptionPane.PLAIN_MESSAGE));
         final Action exitAction = action("Exit", desktop::requestExit);
         MainWindowKeyBindings.installDefaults(frame, actionSet, settingsAction, focusTreeAction, exitAction);
         MainWindowKeyBindings.bindWorkspaceCommand(frame, "session.overview", KeyEvent.VK_O, overviewAction);
@@ -301,6 +303,7 @@ final class DesktopMenuActions {
                 action("SSH Host Pins…", () -> HostPinsDialog.show(frame, knownHosts)),
                 aboutAction,
                 exitAction,
+                helpAction(),
                 workspaceAction("Keyboard Shortcuts…", () -> cz.auderis.audatty.app.gui.shell.KeyboardShortcuts.show(frame)),
                 List.copyOf(presentationModeActions.values()),
                 serverSnippetsAction,
@@ -312,6 +315,13 @@ final class DesktopMenuActions {
                         action("Tunnel Overview…", () -> desktop.showTunnelOverview(frame))));
         refreshAttentionActions();
         return menuBar;
+    }
+
+    private Action helpAction() {
+        Action action = workspaceAction("Audatty Help", () -> desktop.help().open(null));
+        action.putValue(Action.ACCELERATOR_KEY,
+                javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_H, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
+        return action;
     }
 
     private void ensureActions(JFrame frame) {

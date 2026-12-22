@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.connection;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -50,8 +51,8 @@ public final class TagRelationshipsDialog {
             actions.add("Delete Predicate…");
         }
         actions.add("Cancel");
-        int selected = ResizableOptionPane.showOptionDialog(owner, "Nest one tag under another, or define a predicate:\n"
-                + "a named combination of tags that saved views can filter by.",
+        int selected = ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp("Nest one tag under another, or define a predicate:\n"
+                + "a named combination of tags that saved views can filter by.", "tags.relationships"),
                 "Tag Relationships", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null,
                 actions.toArray(), actions.getFirst());
         if (selected < 0) {
@@ -191,7 +192,7 @@ public final class TagRelationshipsDialog {
         var message = plainLabel("Choose a repair for each use of " + referenceLabel(organization, views, reference) + ".");
         var title = "Review Dependencies";
         var options = new Object[]{"Continue", "Cancel"};
-        while (ResizableOptionPane.showOptionDialog(owner, new Object[]{message, scroll}, title,
+        while (ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(new Object[]{message, scroll}, "tags.relationships"), title,
                 JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]) == 0) {
             var selected = new LinkedHashMap<ReferenceUse, ReferenceRepair>();
             selectors.forEach((use, combo) -> {

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.config;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.PortForwardingKind;
@@ -108,7 +109,7 @@ final class ForwardingRuleDialog {
 
     private Optional<PortForwardingRule> show(Component owner) {
         var apply = new JButton(initial == null ? "Add Rule" : "Apply Changes");
-        var pane = new JOptionPane(form, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION,
+        var pane = new JOptionPane(HelpSurfaces.withHelp(form, "tunnels.rule"), JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION,
                 null, new Object[]{apply, "Cancel"});
         String title = initial == null ? "Add Forwarding Rule" : "Edit Forwarding Rule";
         var dialog = ResizableOptionPane.createDialog(pane, owner, title);

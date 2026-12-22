@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.editor;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.session.*;
 import cz.auderis.audatty.app.snippets.*;
@@ -72,6 +73,7 @@ public final class SnippetInstallWizard {
             for (var button : List.of(edit, prepare, inspect, apply, save, close)) buttons.add(button);
             bottom.add(buttons); root.add(bottom, BorderLayout.SOUTH);
             dialog.setContentPane(root); dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+            HelpSurfaces.attach(dialog, "snippets.install");
             dialog.addWindowListener(new WindowAdapter() {
                 @Override public void windowClosing(WindowEvent e) { close(); }
                 @Override public void windowClosed(WindowEvent e) { close(); }

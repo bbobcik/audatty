@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.ssh.hostkey.KnownHostsStore;
@@ -79,6 +80,7 @@ final class HostPinsDialog {
         });
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         dialog.getContentPane().setPreferredSize(new java.awt.Dimension(700, 340));
+        HelpSurfaces.attach(dialog, "trust.host-pins");
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);

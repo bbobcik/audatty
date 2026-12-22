@@ -67,6 +67,7 @@ This is the canonical repo guidance; other agent files should point here.
 
 - Keep code-complementing docs synced with implementation changes.
 - Update `doc/configuration/options.md` with configuration option changes.
+- Update the affected help topic in `app/src/main/help` in the same commit as a change in user-visible behavior.
 - Markdown docs should use one sentence per line.
 - Prefer Java text blocks for multi-line literals; add IntelliJ language-injection comments where useful.
 - Commit one logical change at a time with the current ticket prefix, e.g. `ATY-8 Fix ...`.

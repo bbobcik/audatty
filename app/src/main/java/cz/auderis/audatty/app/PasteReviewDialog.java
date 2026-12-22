@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
@@ -113,6 +114,7 @@ final class PasteReviewDialog extends JDialog {
         content.add(footer, BorderLayout.SOUTH);
         content.setPreferredSize(new Dimension(700, 440));
         setContentPane(content);
+        HelpSurfaces.attach(this, "paste.review");
         refreshCandidate();
         pack();
         setLocationRelativeTo(owner);

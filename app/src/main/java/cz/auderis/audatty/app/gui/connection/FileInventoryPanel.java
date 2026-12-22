@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.connection;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.settings.inventory.FileInventoryException;
 import cz.auderis.audatty.settings.inventory.FileInventoryReader;
@@ -128,6 +129,7 @@ public final class FileInventoryPanel {
         form.add(accept, "span, split 2, right");
         form.add(cancel);
         dialog.setContentPane(form);
+        HelpSurfaces.attach(dialog, "connection.file-inventory");
         dialog.setResizable(true);
         dialog.pack();
         dialog.setLocationRelativeTo(owner);

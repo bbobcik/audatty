@@ -1,0 +1,1399 @@
+{
+  "sections": [
+    {
+      "id": "start",
+      "title": "Getting started",
+      "topics": [
+        {
+          "id": "start.welcome",
+          "title": "Audatty at a glance",
+          "type": "concept",
+          "keywords": [
+            "overview",
+            "introduction",
+            "main window",
+            "getting around",
+            "what is Audatty"
+          ],
+          "surfaces": [
+            "help.contents"
+          ]
+        },
+        {
+          "id": "start.first-connection",
+          "title": "Make your first connection",
+          "type": "task",
+          "keywords": [
+            "connect",
+            "log in",
+            "sign in",
+            "new session",
+            "PuTTY session",
+            "quick connect"
+          ],
+          "surfaces": [
+            "connection.new"
+          ]
+        },
+        {
+          "id": "start.shortcuts",
+          "title": "Keyboard shortcuts",
+          "type": "reference",
+          "keywords": [
+            "keys",
+            "hotkeys",
+            "accelerators",
+            "key bindings"
+          ],
+          "surfaces": [
+            "help.shortcuts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "connections",
+      "title": "Connections",
+      "topics": [
+        {
+          "id": "conn.tree",
+          "title": "Connection tree and groups",
+          "type": "screen",
+          "keywords": [
+            "folders",
+            "sessions list",
+            "organize servers",
+            "PuTTY saved sessions"
+          ],
+          "surfaces": [
+            "connection.tree",
+            "connection.add-group",
+            "connection.move-group",
+            "connection.rename-group",
+            "connection.remove-group",
+            "connection.move-up",
+            "connection.move-down",
+            "connection.organize",
+            "connection.focus-tree",
+            "view.connections"
+          ]
+        },
+        {
+          "id": "conn.profile",
+          "title": "Create and edit a profile",
+          "type": "task",
+          "keywords": [
+            "save a server",
+            "new server",
+            "edit server",
+            "PuTTY saved session"
+          ],
+          "surfaces": [
+            "connection.open",
+            "connection.add-profile",
+            "connection.edit-profile",
+            "connection.duplicate",
+            "connection.remove-profile",
+            "connection.save-profile",
+            "server.connection"
+          ]
+        },
+        {
+          "id": "conn.inheritance",
+          "title": "How settings are inherited",
+          "type": "concept",
+          "keywords": [
+            "inherit",
+            "defaults",
+            "override",
+            "effective settings",
+            "group settings"
+          ],
+          "surfaces": [
+            "group.main",
+            "server.effective"
+          ]
+        },
+        {
+          "id": "conn.find",
+          "title": "Find saved connections, views and facets",
+          "type": "screen",
+          "keywords": [
+            "search",
+            "filter",
+            "saved views",
+            "favorites",
+            "facets",
+            "inventory"
+          ],
+          "surfaces": [
+            "connection.find"
+          ]
+        },
+        {
+          "id": "conn.tags",
+          "title": "Tags and tag relationships",
+          "type": "task",
+          "keywords": [
+            "labels",
+            "predicates",
+            "nest tags",
+            "shared settings"
+          ],
+          "surfaces": [
+            "tags.edit",
+            "tags.manage",
+            "tags.relationships",
+            "tags.copy-timeout",
+            "tags.menu"
+          ]
+        },
+        {
+          "id": "conn.environment",
+          "title": "Mark production and other environments",
+          "type": "task",
+          "keywords": [
+            "production",
+            "test",
+            "development",
+            "red border",
+            "color coding"
+          ],
+          "surfaces": [
+            "connection.environment"
+          ]
+        },
+        {
+          "id": "conn.openssh",
+          "title": "OpenSSH profiles and local overlays",
+          "type": "task",
+          "keywords": [
+            "ssh config",
+            "~/.ssh/config",
+            "import",
+            "overlay",
+            "aliases"
+          ],
+          "surfaces": [
+            "connection.copy-local",
+            "virtual-group.overview",
+            "virtual-server.main"
+          ]
+        },
+        {
+          "id": "conn.file-inventory",
+          "title": "File inventory",
+          "type": "task",
+          "keywords": [
+            "shared server list",
+            "JSON inventory",
+            "read-only source"
+          ],
+          "surfaces": [
+            "connection.file-inventory"
+          ]
+        },
+        {
+          "id": "conn.routes",
+          "title": "Connect through reviewed SSH routes",
+          "type": "task",
+          "keywords": [
+            "bastion",
+            "jump host",
+            "ProxyJump",
+            "hop",
+            "gateway"
+          ],
+          "surfaces": [
+            "ssh.route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trust",
+      "title": "Sign-in and trust",
+      "topics": [
+        {
+          "id": "trust.host-keys",
+          "title": "Host keys, first trust and changed keys",
+          "type": "concept",
+          "keywords": [
+            "fingerprint",
+            "known_hosts",
+            "first connection",
+            "TOFU",
+            "trust on first use"
+          ],
+          "surfaces": [
+            "host-key.prompt"
+          ]
+        },
+        {
+          "id": "trust.authentication",
+          "title": "Authentication methods",
+          "type": "concept",
+          "keywords": [
+            "password",
+            "private key",
+            "passphrase",
+            "keyboard-interactive",
+            "one-time code",
+            "MFA",
+            "PPK"
+          ],
+          "surfaces": [
+            "ssh.auth",
+            "group.authentication",
+            "server.authentication"
+          ]
+        },
+        {
+          "id": "trust.key-enrollment",
+          "title": "Enroll an SSH key",
+          "type": "task",
+          "keywords": [
+            "generate key",
+            "ed25519",
+            "public key",
+            "authorized_keys",
+            "PuTTYgen"
+          ],
+          "surfaces": [
+            "ssh.key-enrollment"
+          ]
+        },
+        {
+          "id": "trust.sensitive-text",
+          "title": "Sensitive text and the vault",
+          "type": "task",
+          "keywords": [
+            "vault",
+            "PIN",
+            "secrets",
+            "send password",
+            "remembered value",
+            "lock"
+          ],
+          "surfaces": [
+            "vault.access",
+            "sensitive.text"
+          ]
+        },
+        {
+          "id": "trust.credential-migration",
+          "title": "Migrate saved credentials",
+          "type": "task",
+          "keywords": [
+            "legacy plaintext passwords",
+            "upgrade settings",
+            "move secrets"
+          ],
+          "surfaces": [
+            "trust.credential-migration"
+          ]
+        },
+        {
+          "id": "trust.desktop-sudo",
+          "title": "Desktop sudo",
+          "type": "task",
+          "keywords": [
+            "sudo password",
+            "askpass",
+            "approval",
+            "privilege"
+          ],
+          "surfaces": [
+            "sudo.approve",
+            "sudo.activate",
+            "sudo.request",
+            "session.sudo"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sessions",
+      "title": "Sessions and windows",
+      "topics": [
+        {
+          "id": "session.lifecycle",
+          "title": "Connect, disconnect, reconnect and close",
+          "type": "concept",
+          "keywords": [
+            "disconnect",
+            "reconnect",
+            "retry",
+            "close tab",
+            "exit",
+            "quit",
+            "restart session"
+          ],
+          "surfaces": [
+            "connection.disconnect",
+            "connection.reconnect",
+            "session.close",
+            "session.failure",
+            "application.exit"
+          ]
+        },
+        {
+          "id": "session.windows",
+          "title": "Session Overview, separate windows, Compact Mode and full screen",
+          "type": "screen",
+          "keywords": [
+            "tabs",
+            "switch session",
+            "second monitor",
+            "detach",
+            "fullscreen",
+            "hide panels"
+          ],
+          "surfaces": [
+            "session.overview",
+            "session.window",
+            "workspace.compact",
+            "view.full-screen",
+            "view.fit-columns",
+            "view.status-bar",
+            "view.session-toolbar",
+            "view.reset-positions"
+          ]
+        },
+        {
+          "id": "session.workspaces",
+          "title": "Save and open workspaces",
+          "type": "task",
+          "keywords": [
+            "save layout",
+            "restore sessions",
+            "startup",
+            "window arrangement"
+          ],
+          "surfaces": [
+            "workspace.save",
+            "workspace.save-as",
+            "workspace.open",
+            "workspace.manage"
+          ]
+        },
+        {
+          "id": "session.omni",
+          "title": "Omni-command",
+          "type": "screen",
+          "keywords": [
+            "command palette",
+            "quick switch",
+            "jump to session",
+            "double shift"
+          ],
+          "surfaces": [
+            "app.omni"
+          ]
+        },
+        {
+          "id": "session.search",
+          "title": "Find in one terminal or across sessions",
+          "type": "task",
+          "keywords": [
+            "find text",
+            "scrollback search",
+            "grep terminal"
+          ],
+          "surfaces": [
+            "terminal.find",
+            "session.search"
+          ]
+        },
+        {
+          "id": "session.notifications",
+          "title": "Notify Me and notification policy",
+          "type": "task",
+          "keywords": [
+            "bell",
+            "alert when done",
+            "long command",
+            "taskbar flash",
+            "sound"
+          ],
+          "surfaces": [
+            "session.notify",
+            "group.notifications",
+            "server.notifications",
+            "virtual-server.notifications"
+          ]
+        },
+        {
+          "id": "session.keepalive",
+          "title": "Keepalive, anti-idle and shell timeout",
+          "type": "concept",
+          "keywords": [
+            "idle disconnect",
+            "TMOUT",
+            "keep alive",
+            "anti-idle",
+            "timeout warning",
+            "hold shell"
+          ],
+          "surfaces": [
+            "group.timeout",
+            "server.timeout",
+            "shell.hold",
+            "virtual-server.timeout"
+          ]
+        },
+        {
+          "id": "session.inspector",
+          "title": "Session Inspector",
+          "type": "screen",
+          "keywords": [
+            "connection details",
+            "algorithms",
+            "current directory",
+            "exit status"
+          ],
+          "surfaces": [
+            "session.inspector"
+          ]
+        },
+        {
+          "id": "session.settings",
+          "title": "Session Settings",
+          "type": "screen",
+          "keywords": [
+            "per-session settings",
+            "override for this session"
+          ],
+          "surfaces": [
+            "session.settings"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "terminal",
+      "title": "Terminal",
+      "topics": [
+        {
+          "id": "term.selection",
+          "title": "Select and copy",
+          "type": "task",
+          "keywords": [
+            "copy text",
+            "highlight",
+            "rectangle selection",
+            "column select",
+            "clipboard"
+          ],
+          "surfaces": [
+            "terminal.copy",
+            "terminal.selection"
+          ]
+        },
+        {
+          "id": "term.capture",
+          "title": "Capture Terminal",
+          "type": "screen",
+          "keywords": [
+            "export terminal",
+            "save log",
+            "session logging",
+            "copy screen",
+            "HTML"
+          ],
+          "surfaces": [
+            "terminal.capture"
+          ]
+        },
+        {
+          "id": "term.paste",
+          "title": "Paste and paste review",
+          "type": "task",
+          "keywords": [
+            "paste warning",
+            "multiline paste",
+            "bracketed paste",
+            "clipboard"
+          ],
+          "surfaces": [
+            "terminal.paste",
+            "paste.review",
+            "group.shell",
+            "server.shell",
+            "virtual-server.shell"
+          ]
+        },
+        {
+          "id": "term.keys",
+          "title": "Special keys and Hold Shell",
+          "type": "concept",
+          "keywords": [
+            "function keys",
+            "alt",
+            "ctrl",
+            "AltGr",
+            "key passthrough",
+            "hold shell"
+          ],
+          "surfaces": [
+            "terminal",
+            "terminal.special-keys",
+            "shell.menu"
+          ]
+        },
+        {
+          "id": "term.history",
+          "title": "Command History and shell integration",
+          "type": "task",
+          "keywords": [
+            "command list",
+            "previous commands",
+            "OSC 133",
+            "failed command"
+          ],
+          "surfaces": [
+            "terminal.history"
+          ]
+        },
+        {
+          "id": "term.appearance",
+          "title": "Fonts, colors and per-display appearance",
+          "type": "task",
+          "keywords": [
+            "font",
+            "color",
+            "theme",
+            "cursor",
+            "tint",
+            "border",
+            "high DPI",
+            "per monitor"
+          ],
+          "surfaces": [
+            "settings.display",
+            "group.visual",
+            "server.visual",
+            "virtual-server.visual"
+          ]
+        },
+        {
+          "id": "term.presentation",
+          "title": "Presentation Mode",
+          "type": "task",
+          "keywords": [
+            "screen sharing",
+            "demo",
+            "projector",
+            "large text",
+            "show keystrokes"
+          ],
+          "surfaces": [
+            "view.presentation",
+            "view.keystrokes",
+            "view.keystrokes.0",
+            "view.keystrokes.1",
+            "view.keystrokes.2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "input",
+      "title": "Input and automation",
+      "topics": [
+        {
+          "id": "input.editor",
+          "title": "Command Editor",
+          "type": "screen",
+          "keywords": [
+            "multiline command",
+            "script editor",
+            "compose",
+            "base64"
+          ],
+          "surfaces": [
+            "session.editor"
+          ]
+        },
+        {
+          "id": "input.sequences",
+          "title": "Input Sequences",
+          "type": "task",
+          "keywords": [
+            "saved commands",
+            "macros",
+            "snippets",
+            "replay",
+            "parameters"
+          ],
+          "surfaces": [
+            "session.inputSequences",
+            "group.sequences",
+            "server.sequences",
+            "virtual-server.sequences"
+          ]
+        },
+        {
+          "id": "input.snippets",
+          "title": "Target server snippets",
+          "type": "screen",
+          "keywords": [
+            "server setup",
+            "shell scripts",
+            "prompt",
+            "templates"
+          ],
+          "surfaces": [
+            "shell.snippets"
+          ]
+        },
+        {
+          "id": "input.install",
+          "title": "Install snippets on a server",
+          "type": "task",
+          "keywords": [
+            "install script",
+            "bashrc",
+            "deploy configuration",
+            "wizard"
+          ],
+          "surfaces": [
+            "snippets.install"
+          ]
+        },
+        {
+          "id": "input.variables",
+          "title": "Snippet variables",
+          "type": "concept",
+          "keywords": [
+            "placeholders",
+            "template values",
+            ".env"
+          ],
+          "surfaces": [
+            "group.variables",
+            "server.variables"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "files-tunnels",
+      "title": "Files and tunnels",
+      "topics": [
+        {
+          "id": "files.browse",
+          "title": "Browse with SFTP",
+          "type": "screen",
+          "keywords": [
+            "SFTP",
+            "file manager",
+            "WinSCP",
+            "two pane",
+            "bookmarks"
+          ],
+          "surfaces": [
+            "session.sftp"
+          ]
+        },
+        {
+          "id": "files.copy",
+          "title": "Copy files and resolve conflicts",
+          "type": "task",
+          "keywords": [
+            "upload",
+            "download",
+            "overwrite",
+            "conflict",
+            "queue",
+            "drag and drop"
+          ],
+          "surfaces": [
+            "files.copy-review"
+          ]
+        },
+        {
+          "id": "files.manage",
+          "title": "Rename, move, delete and view remote files",
+          "type": "task",
+          "keywords": [
+            "rename",
+            "move",
+            "delete",
+            "new folder",
+            "view remote file",
+            "F3"
+          ],
+          "surfaces": [
+            "files.view",
+            "files.actions"
+          ]
+        },
+        {
+          "id": "net.forwarding",
+          "title": "Local, remote and dynamic forwarding",
+          "type": "concept",
+          "keywords": [
+            "port forwarding",
+            "tunnel",
+            "SOCKS",
+            "proxy",
+            "PuTTY tunnels",
+            "ssh -L",
+            "ssh -R",
+            "ssh -D"
+          ],
+          "surfaces": [
+            "tunnels.rule"
+          ]
+        },
+        {
+          "id": "net.named",
+          "title": "Named Tunnels",
+          "type": "screen",
+          "keywords": [
+            "tunnel without terminal",
+            "background tunnel",
+            "web endpoint"
+          ],
+          "surfaces": [
+            "tunnels.named"
+          ]
+        },
+        {
+          "id": "net.overview",
+          "title": "Tunnel Overview",
+          "type": "screen",
+          "keywords": [
+            "port forwarding",
+            "traffic",
+            "connected clients",
+            "disable tunnel"
+          ],
+          "surfaces": [
+            "tunnels.overview"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "probes",
+      "title": "Probes",
+      "topics": [
+        {
+          "id": "probe.connection",
+          "title": "Connection Probes",
+          "type": "screen",
+          "keywords": [
+            "health check",
+            "diagnostics",
+            "uptime",
+            "service state"
+          ],
+          "surfaces": [
+            "probes.connection"
+          ]
+        },
+        {
+          "id": "probe.canary",
+          "title": "Canary Probes",
+          "type": "task",
+          "keywords": [
+            "staged rollout",
+            "check several servers",
+            "first one then rest"
+          ],
+          "surfaces": [
+            "probes.canary"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai",
+      "title": "AI access",
+      "topics": [
+        {
+          "id": "ai.overview",
+          "title": "What an AI client can see and do",
+          "type": "concept",
+          "keywords": [
+            "MCP",
+            "agent",
+            "assistant",
+            "security",
+            "what AI can see"
+          ],
+          "surfaces": []
+        },
+        {
+          "id": "ai.enable",
+          "title": "Turn on AI access and authorize a client",
+          "type": "task",
+          "keywords": [
+            "enable MCP",
+            "token",
+            "authorize client",
+            "port 37701"
+          ],
+          "surfaces": [
+            "ai.token",
+            "server.access"
+          ]
+        },
+        {
+          "id": "ai.control",
+          "title": "Approve, watch and stop AI control",
+          "type": "task",
+          "keywords": [
+            "approve command",
+            "staged command",
+            "stop agent",
+            "share output"
+          ],
+          "surfaces": [
+            "ai.approval"
+          ]
+        },
+        {
+          "id": "ai.status",
+          "title": "AI Access Status and reset",
+          "type": "screen",
+          "keywords": [
+            "MCP status",
+            "endpoint",
+            "revoke"
+          ],
+          "surfaces": [
+            "ai.status",
+            "ai.reset"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "title": "Settings",
+      "topics": [
+        {
+          "id": "settings.appearance",
+          "title": "Appearance settings",
+          "type": "screen",
+          "keywords": [
+            "preferences",
+            "options",
+            "default font"
+          ],
+          "surfaces": [
+            "settings.appearance",
+            "application.preferences"
+          ]
+        },
+        {
+          "id": "settings.terminal",
+          "title": "Terminal settings",
+          "type": "screen",
+          "keywords": [
+            "scrollback size",
+            "history lines",
+            "paste policy"
+          ],
+          "surfaces": [
+            "settings.terminal"
+          ]
+        },
+        {
+          "id": "settings.notifications",
+          "title": "Notifications settings",
+          "type": "screen",
+          "keywords": [
+            "default notification policy",
+            "alert sound"
+          ],
+          "surfaces": [
+            "settings.notifications"
+          ]
+        },
+        {
+          "id": "settings.workspace",
+          "title": "Workspace settings",
+          "type": "screen",
+          "keywords": [
+            "panels",
+            "tree expansion",
+            "OpenSSH aliases"
+          ],
+          "surfaces": [
+            "settings.workspace"
+          ]
+        },
+        {
+          "id": "settings.system",
+          "title": "System settings",
+          "type": "screen",
+          "keywords": [
+            "sleep",
+            "wake",
+            "reconnect",
+            "double tap",
+            "timestamp colors"
+          ],
+          "surfaces": [
+            "settings.system"
+          ]
+        },
+        {
+          "id": "settings.presentation",
+          "title": "Presentation settings",
+          "type": "screen",
+          "keywords": [
+            "presentation title font",
+            "special keys overlay"
+          ],
+          "surfaces": [
+            "settings.presentation"
+          ]
+        },
+        {
+          "id": "settings.ai-access",
+          "title": "AI Access settings",
+          "type": "screen",
+          "keywords": [
+            "MCP",
+            "AI endpoint",
+            "port",
+            "authorization mode"
+          ],
+          "surfaces": [
+            "settings.ai-access"
+          ]
+        },
+        {
+          "id": "settings.sequences",
+          "title": "Input Sequences settings",
+          "type": "screen",
+          "keywords": [
+            "saved text for every session",
+            "macros"
+          ],
+          "surfaces": [
+            "settings.sequences"
+          ]
+        },
+        {
+          "id": "settings.variables",
+          "title": "Snippet Variables settings",
+          "type": "screen",
+          "keywords": [
+            "template values",
+            "defaults for snippets"
+          ],
+          "surfaces": [
+            "settings.variables"
+          ]
+        },
+        {
+          "id": "settings.profile",
+          "title": "Profile and group settings",
+          "type": "reference",
+          "keywords": [
+            "profile pages",
+            "group pages",
+            "per-server settings"
+          ],
+          "surfaces": [
+            "server.network"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trouble",
+      "title": "Troubleshooting",
+      "topics": [
+        {
+          "id": "trouble.network",
+          "title": "The server cannot be reached",
+          "type": "troubleshooting",
+          "keywords": [
+            "cannot connect",
+            "timeout",
+            "connection refused",
+            "unknown host",
+            "network error"
+          ],
+          "surfaces": []
+        },
+        {
+          "id": "trouble.authentication",
+          "title": "Sign-in fails",
+          "type": "troubleshooting",
+          "keywords": [
+            "access denied",
+            "permission denied",
+            "wrong password",
+            "key rejected",
+            "passphrase"
+          ],
+          "surfaces": []
+        },
+        {
+          "id": "trouble.host-key",
+          "title": "The host key is rejected or cannot be checked",
+          "type": "troubleshooting",
+          "keywords": [
+            "known_hosts",
+            "fingerprint",
+            "host key changed",
+            "REMOTE HOST IDENTIFICATION HAS CHANGED",
+            "PuTTY security alert",
+            "man in the middle"
+          ],
+          "surfaces": [
+            "trust.host-pins"
+          ]
+        },
+        {
+          "id": "trouble.forwarding",
+          "title": "A tunnel does not start",
+          "type": "troubleshooting",
+          "keywords": [
+            "tunnel fails",
+            "port in use",
+            "forwarding refused",
+            "address already in use"
+          ],
+          "surfaces": []
+        },
+        {
+          "id": "trouble.sftp",
+          "title": "A transfer fails or is incomplete",
+          "type": "troubleshooting",
+          "keywords": [
+            "upload failed",
+            "download failed",
+            "permission denied",
+            "partial file"
+          ],
+          "surfaces": []
+        },
+        {
+          "id": "trouble.startup",
+          "title": "Audatty does not start or the profile is in use",
+          "type": "troubleshooting",
+          "keywords": [
+            "does not start",
+            "profile in use",
+            "second instance",
+            "crash at startup",
+            "settings broken"
+          ],
+          "surfaces": []
+        },
+        {
+          "id": "trouble.log",
+          "title": "Use the Application Log",
+          "type": "task",
+          "keywords": [
+            "diagnostics",
+            "log viewer",
+            "debug level",
+            "support"
+          ],
+          "surfaces": [
+            "help.log"
+          ]
+        },
+        {
+          "id": "trouble.live",
+          "title": "Use Live Communication",
+          "type": "task",
+          "keywords": [
+            "raw data",
+            "escape sequences",
+            "protocol trace",
+            "garbled output"
+          ],
+          "surfaces": [
+            "diagnostics.live"
+          ]
+        },
+        {
+          "id": "trouble.evidence",
+          "title": "Export incident evidence",
+          "type": "task",
+          "keywords": [
+            "incident report",
+            "support bundle",
+            "redact",
+            "export"
+          ],
+          "surfaces": [
+            "diagnostics.evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reference",
+      "title": "Reference",
+      "topics": [
+        {
+          "id": "ref.command-line",
+          "title": "Command-line options and links",
+          "type": "reference",
+          "keywords": [
+            "start options",
+            "shortcuts",
+            "link",
+            "--open",
+            "--workspace"
+          ],
+          "surfaces": []
+        },
+        {
+          "id": "ref.storage",
+          "title": "What Audatty stores and where",
+          "type": "reference",
+          "keywords": [
+            "files",
+            "folders",
+            ".audatty",
+            "backup",
+            "where are settings",
+            "privacy"
+          ],
+          "surfaces": []
+        },
+        {
+          "id": "ref.terminal",
+          "title": "Terminal compatibility",
+          "type": "reference",
+          "keywords": [
+            "xterm",
+            "VT100",
+            "colors",
+            "mouse",
+            "unicode",
+            "compatibility",
+            "TERM"
+          ],
+          "surfaces": [
+            "terminal.requests"
+          ]
+        },
+        {
+          "id": "ref.licenses",
+          "title": "Third-party licenses",
+          "type": "reference",
+          "keywords": [
+            "open source",
+            "copyright",
+            "notices",
+            "libraries"
+          ],
+          "surfaces": [
+            "help.about"
+          ]
+        }
+      ]
+    }
+  ],
+  "externalSites": [],
+  "screenshots": [
+    {
+      "file": "application-log.png",
+      "alt": "The Application Log window with its level and filter fields",
+      "version": "0.9.0"
+    },
+    {
+      "file": "capture-terminal.png",
+      "alt": "The Capture Terminal window with a preview of the current screen",
+      "version": "0.9.0"
+    },
+    {
+      "file": "command-editor.png",
+      "alt": "The Command Editor with its target session above an empty draft",
+      "version": "0.9.0"
+    },
+    {
+      "file": "command-history.png",
+      "alt": "The Command History window listing three commands",
+      "version": "0.9.0"
+    },
+    {
+      "file": "connect-dialog.png",
+      "version": "0.9.0",
+      "alt": "The Connect window with host, port, user name and authentication"
+    },
+    {
+      "file": "connection-probes.png",
+      "alt": "The Connection Probes window with a probe chosen",
+      "version": "0.9.0"
+    },
+    {
+      "file": "connection-tree.png",
+      "alt": "The Connections tree with two groups, four profiles and three open sessions",
+      "version": "0.9.0"
+    },
+    {
+      "file": "file-inventory.png",
+      "alt": "The File Inventory window asking for an inventory file",
+      "version": "0.9.0"
+    },
+    {
+      "file": "find-across.png",
+      "alt": "The Find Across Sessions window",
+      "version": "0.9.0"
+    },
+    {
+      "file": "find-connections.png",
+      "alt": "The Find Saved Connections window listing four profiles",
+      "version": "0.9.0"
+    },
+    {
+      "file": "forwarding-rule.png",
+      "alt": "The forwarding rule form with a local rule named Orders database",
+      "version": "0.9.0"
+    },
+    {
+      "file": "host-key.png",
+      "alt": "The Trust SSH host key dialog with a fingerprint and the buttons Trust and Save and Cancel",
+      "version": "0.9.0"
+    },
+    {
+      "file": "incident-evidence.png",
+      "alt": "The Export Incident Evidence window",
+      "version": "0.9.0"
+    },
+    {
+      "file": "input-sequences.png",
+      "alt": "The Input Sequences window with its target session",
+      "version": "0.9.0"
+    },
+    {
+      "file": "live-communication.png",
+      "alt": "The Live Communication window of a session",
+      "version": "0.9.0"
+    },
+    {
+      "file": "main-window.png",
+      "version": "0.9.0",
+      "alt": "The Audatty main window with the Connections tree and a terminal"
+    },
+    {
+      "file": "named-tunnels.png",
+      "alt": "The Named Tunnels window before any tunnel is started",
+      "version": "0.9.0"
+    },
+    {
+      "file": "omni-command.png",
+      "alt": "The Omni-command window with its two choices",
+      "version": "0.9.0"
+    },
+    {
+      "file": "paste-review.png",
+      "alt": "The Review Paste window with warnings and three editable lines",
+      "version": "0.9.0"
+    },
+    {
+      "file": "profile-editor.png",
+      "alt": "The profile editor with its list of pages",
+      "version": "0.9.0"
+    },
+    {
+      "file": "save-workspace.png",
+      "alt": "The Save Workspace dialog with three sessions and their roles",
+      "version": "0.9.0"
+    },
+    {
+      "file": "session-inspector.png",
+      "alt": "The Session Inspector showing the connection and shell observations",
+      "version": "0.9.0"
+    },
+    {
+      "file": "session-overview.png",
+      "alt": "Session Overview with previews of three connected sessions",
+      "version": "0.9.0"
+    },
+    {
+      "file": "session-settings.png",
+      "alt": "The Session Settings window showing the Notifications category",
+      "version": "0.9.0"
+    },
+    {
+      "file": "settings-ai-access.png",
+      "alt": "The AI Access settings with the endpoint disabled",
+      "version": "0.9.0"
+    },
+    {
+      "file": "settings-appearance.png",
+      "alt": "The Appearance settings",
+      "version": "0.9.0"
+    },
+    {
+      "file": "settings-input-sequences.png",
+      "alt": "The Input Sequences settings with the entry list and editor",
+      "version": "0.9.0"
+    },
+    {
+      "file": "settings-notifications.png",
+      "alt": "The Notifications settings",
+      "version": "0.9.0"
+    },
+    {
+      "file": "settings-presentation.png",
+      "alt": "The Presentation settings",
+      "version": "0.9.0"
+    },
+    {
+      "file": "settings-snippet-variables.png",
+      "alt": "The Snippet Variables settings with their table",
+      "version": "0.9.0"
+    },
+    {
+      "file": "settings-system.png",
+      "alt": "The System settings",
+      "version": "0.9.0"
+    },
+    {
+      "file": "settings-terminal.png",
+      "alt": "The Terminal settings with scrollback lines and paste policy",
+      "version": "0.9.0"
+    },
+    {
+      "file": "settings-workspace.png",
+      "alt": "The Workspace settings",
+      "version": "0.9.0"
+    },
+    {
+      "file": "sftp.png",
+      "alt": "The SFTP window with a remote pane on the left and a local pane on the right",
+      "version": "0.9.0"
+    },
+    {
+      "file": "snippets.png",
+      "alt": "The Target Server Snippets window showing the Bash shell integration snippet",
+      "version": "0.9.0"
+    },
+    {
+      "file": "tag-manager.png",
+      "alt": "The Manage Connection Tags window before any tag exists",
+      "version": "0.9.0"
+    },
+    {
+      "file": "tunnel-overview.png",
+      "alt": "Tunnel Overview with a disabled proxy, a selected database tunnel and a webhook tunnel",
+      "version": "0.9.0"
+    }
+  ],
+  "exempt": {
+    "MainWindowFactory": "The main window, whose parts are marked separately.",
+    "ConnectionSettingsWriter": "A progress message without choices.",
+    "DevJobDialog": "Developer fixture for the experimental development session.",
+    "FontChooserDialog": "A standard font picker inside a window that has help.",
+    "WindowsFontDialog": "The Windows system font picker.",
+    "ResizableOptionPane": "A helper that shows the dialogs of other classes.",
+    "HelpWindow": "The help window itself."
+  }
+}

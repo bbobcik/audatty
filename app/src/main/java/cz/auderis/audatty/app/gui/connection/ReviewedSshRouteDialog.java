@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.connection;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.GuiLayouts;
@@ -51,7 +52,7 @@ public final class ReviewedSshRouteDialog {
         var editor = new JScrollPane(dialog.editor);
         editor.setPreferredSize(new java.awt.Dimension(560, 365));
         while (currentProfile.getAsBoolean()) {
-            if (ResizableOptionPane.showOptionDialog(owner, editor, "SSH route", JOptionPane.DEFAULT_OPTION,
+            if (ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(editor, "ssh.route"), "SSH route", JOptionPane.DEFAULT_OPTION,
                     JOptionPane.PLAIN_MESSAGE, null, new String[]{"Review Path", "Cancel"}, "Cancel") != 0) {
                 return Optional.empty();
             }
@@ -63,7 +64,7 @@ public final class ReviewedSshRouteDialog {
                 path.setWrapStyleWord(true);
                 path.setText(format(route));
                 path.setCaretPosition(0);
-                if (ResizableOptionPane.showOptionDialog(owner, new JScrollPane(path), "Review SSH route", JOptionPane.DEFAULT_OPTION,
+                if (ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(new JScrollPane(path), "ssh.route"), "Review SSH route", JOptionPane.DEFAULT_OPTION,
                         JOptionPane.PLAIN_MESSAGE, null, new String[]{"Open Route", "Back"}, "Back") == 0) {
                     return currentProfile.getAsBoolean() ? Optional.of(destination.withReviewedRoute(route)) : Optional.empty();
                 }

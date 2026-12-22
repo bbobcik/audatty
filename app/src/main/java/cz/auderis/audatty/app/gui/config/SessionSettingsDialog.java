@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.config;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.SettingsTabs;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.SessionAttentionSettings;
@@ -31,6 +32,7 @@ public final class SessionSettingsDialog {
         sudo.add(toggle, "split 2");
         sudo.add(review, "wrap");
         tabs.addPage("Desktop Sudo", sudo, true);
+        HelpSurfaces.page(sudo, "session.sudo");
         if (sudoActions.state().get() == SudoState.PENDING) tabs.reveal(sudo);
 
         var target = new JLabel(sessionLabel);
@@ -66,7 +68,7 @@ public final class SessionSettingsDialog {
              var scope = new BehaviorScope()) {
             NotificationPreferencesEditBindings.install(notifications, draft, scope);
             timer.start();
-            while (ResizableOptionPane.showOptionDialog(owner, new Object[]{target, tabs}, "Session Settings",
+            while (ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(new Object[]{target, tabs}, "session.settings"), "Session Settings",
                     JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, new String[]{"Save", "Cancel"}, "Save") == 0) {
                 if (draft.isCommittable()) return Optional.of(draft.toResult().toSettings());
                 ResizableOptionPane.showMessageDialog(owner, "Enter positive whole seconds for both notification intervals.",

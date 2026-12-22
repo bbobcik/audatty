@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="232" viewBox="0 0 560 232" font-family="DejaVu Sans" font-size="12">
+  <title>How Audatty decides about a host key: ask at first contact, continue when equal, stop when changed</title>
+  <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#64748b"/></marker></defs>
+  <rect width="560" height="232" fill="#ffffff"/>
+  <rect x="200" y="8" width="160" height="48" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="280.0" y="28.0" text-anchor="middle" fill="#1f2937" font-weight="bold">Server shows</text>
+  <text x="280.0" y="44.0" text-anchor="middle" fill="#1f2937">its host key</text>
+  <path d="M280 56 V88 H96 V118" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M280 56 V118" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M280 56 V88 H464 V118" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="16" y="120" width="160" height="48" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="96.0" y="148.0" text-anchor="middle" fill="#1f2937" font-weight="bold">No saved key</text>
+  <rect x="200" y="120" width="160" height="48" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="280.0" y="148.0" text-anchor="middle" fill="#1f2937" font-weight="bold">Same as saved</text>
+  <rect x="384" y="120" width="160" height="48" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="464.0" y="148.0" text-anchor="middle" fill="#1f2937" font-weight="bold">Different</text>
+  <path d="M96 168 V190" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M280 168 V190" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M464 168 V190" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="96" y="210" text-anchor="middle" fill="#1f2937">Audatty asks you</text>
+  <text x="280" y="210" text-anchor="middle" fill="#166534">Sign-in continues</text>
+  <text x="464" y="210" text-anchor="middle" fill="#b91c1c">Connection stops</text>
+</svg>

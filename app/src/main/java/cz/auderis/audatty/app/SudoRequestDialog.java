@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.terminal.core.SudoAskpassSignal;
 
 import javax.swing.*;
@@ -68,6 +69,7 @@ final class SudoRequestDialog extends JDialog {
         form.add(bottom, BorderLayout.SOUTH);
         form.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         setContentPane(form);
+        HelpSurfaces.attach(this, "sudo.request");
         getRootPane().setDefaultButton(send);
         send.addActionListener(event -> {
             char[] text = input.getPassword();

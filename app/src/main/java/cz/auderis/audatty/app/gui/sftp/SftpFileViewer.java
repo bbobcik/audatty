@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.sftp;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.ssh.SftpCopyPlan;
 import cz.auderis.audatty.ssh.SftpEndpoint;
@@ -132,6 +133,7 @@ final class SftpFileViewer {
         viewer.getRootPane().registerKeyboardAction(ignored -> viewer.dispose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
                 JComponent.WHEN_IN_FOCUSED_WINDOW);
         viewer.setContentPane(pane);
+        HelpSurfaces.attach(viewer, "files.view");
         viewer.pack();
         viewer.setLocationRelativeTo(owner);
         try {

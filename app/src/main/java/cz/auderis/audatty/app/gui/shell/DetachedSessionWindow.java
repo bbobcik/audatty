@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.shell;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.settings.WindowPlacement;
 
 import javax.swing.Action;
@@ -44,6 +45,7 @@ public final class DetachedSessionWindow extends JFrame {
 
     public void mount(SessionTerminalView view) {
         setContentPane(view);
+        HelpSurfaces.mark(getRootPane(), "session.window");
     }
 
     /** Adds the commands that return or close this window. */

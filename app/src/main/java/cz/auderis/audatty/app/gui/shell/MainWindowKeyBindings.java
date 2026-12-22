@@ -64,6 +64,7 @@ public final class MainWindowKeyBindings {
     private static void bind(InputMap inputMap, ActionMap actionMap, String id, KeyStroke keyStroke, Action action) {
         inputMap.put(keyStroke, id);
         actionMap.put(id, action);
+        MenuCommands.identify(action, id);
         action.putValue(Action.ACCELERATOR_KEY, keyStroke);
     }
 }

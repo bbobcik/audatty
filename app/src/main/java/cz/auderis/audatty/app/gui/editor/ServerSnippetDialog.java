@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.editor;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.snippets.SnippetFailure;
 import cz.auderis.audatty.app.snippets.SnippetLibrary;
@@ -97,6 +98,7 @@ public final class ServerSnippetDialog {
         actions.add(cancel);
         form.add(actions, "span, growx");
         dialog.setContentPane(form);
+        HelpSurfaces.attach(dialog, "shell.snippets");
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         dialog.setResizable(true);
         dialog.getRootPane().setDefaultButton(review);

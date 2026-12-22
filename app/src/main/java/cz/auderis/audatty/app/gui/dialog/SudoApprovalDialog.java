@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.dialog;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.ssh.SshConnectionBinding;
 
 import javax.swing.JLabel;
@@ -22,7 +23,7 @@ public final class SudoApprovalDialog {
                 + ":" + binding.port());
         destination.putClientProperty("html.disable", true);
         return ResizableOptionPane.showOptionDialog(owner,
-                new Object[]{destination, new JScrollPane(code)},
+                HelpSurfaces.withHelp(new Object[]{destination, new JScrollPane(code)}, "sudo.activate"),
                 "Review Desktop Sudo Activation", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE,
                 null, new String[]{"Activate", "Cancel"}, "Cancel") == 0;
     }
@@ -31,8 +32,8 @@ public final class SudoApprovalDialog {
         String[] choices = vaultAvailable
                 ? new String[]{"Enter Password", "Use Vault Entry", "Decline"}
                 : new String[]{"Enter Password", "Decline"};
-        return ResizableOptionPane.showOptionDialog(owner, approvalMessage(session,
-                        binding.account() + "@" + binding.host() + ":" + binding.port()),
+        return ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(approvalMessage(session,
+                        binding.account() + "@" + binding.host() + ":" + binding.port()), "sudo.approve"),
                 "Approve Desktop Sudo", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
                 null, choices, choices[choices.length - 1]);
     }

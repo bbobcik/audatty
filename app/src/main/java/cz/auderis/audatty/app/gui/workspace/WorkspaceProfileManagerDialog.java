@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.workspace;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.workspace.WorkspaceProfile;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -34,7 +35,7 @@ public final class WorkspaceProfileManagerDialog {
         var scroll = new JScrollPane(list);
         scroll.setPreferredSize(new Dimension(400, 220));
         Object[] actions = manage ? new Object[]{"Open", "Rename…", "Delete…", "Close"} : new Object[]{"Open", "Cancel"};
-        var pane = new JOptionPane(scroll, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION,
+        var pane = new JOptionPane(HelpSurfaces.withHelp(scroll, "workspace.manage"), JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION,
                 null, actions, actions[actions.length - 1]);
         JDialog dialog = ResizableOptionPane.createDialog(pane, owner, manage ? "Workspace Profiles" : "Open Workspace");
         try {

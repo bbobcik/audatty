@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.diagnostics;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.GuiPalette;
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 
@@ -94,6 +95,7 @@ public final class DiagnosticsDialog extends JDialog {
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setContentPane(contentPane());
+        HelpSurfaces.attach(this, "help.log");
         cz.auderis.audatty.app.gui.GuiLayouts.packEditor(this, 1100, 650);
         setLocationRelativeTo(owner);
         refresh();

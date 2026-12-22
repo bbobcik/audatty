@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="112" viewBox="0 0 560 112" font-family="DejaVu Sans" font-size="12">
+  <title>A setting comes from the profile first, then its groups, then the application</title>
+  <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#64748b"/></marker></defs>
+  <rect width="560" height="112" fill="#ffffff"/>
+  <rect x="8" y="24" width="112" height="56" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="64.0" y="48.0" text-anchor="middle" fill="#1f2937" font-weight="bold">Profile</text>
+  <text x="64.0" y="64.0" text-anchor="middle" fill="#1f2937">Web 01</text>
+  <rect x="152" y="24" width="112" height="56" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="208.0" y="48.0" text-anchor="middle" fill="#1f2937" font-weight="bold">Group</text>
+  <text x="208.0" y="64.0" text-anchor="middle" fill="#1f2937">Production</text>
+  <rect x="296" y="24" width="112" height="56" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="352.0" y="48.0" text-anchor="middle" fill="#1f2937" font-weight="bold">Root group</text>
+  <text x="352.0" y="64.0" text-anchor="middle" fill="#1f2937">Connections</text>
+  <rect x="440" y="24" width="112" height="56" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="496.0" y="48.0" text-anchor="middle" fill="#1f2937" font-weight="bold">Application</text>
+  <text x="496.0" y="64.0" text-anchor="middle" fill="#1f2937">Settings</text>
+  <path d="M120 52 H150" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M264 52 H294" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M408 52 H438" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="280" y="104" text-anchor="middle" fill="#1f2937">Audatty looks from left to right and takes the first value that it finds.</text>
+</svg>

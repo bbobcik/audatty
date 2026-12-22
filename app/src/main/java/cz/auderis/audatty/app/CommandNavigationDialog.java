@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 
 import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
@@ -129,6 +130,7 @@ final class CommandNavigationDialog {
         });
         refresh.start();
         try {
+            panel.add(HelpSurfaces.row("terminal.history"), "newline, growx");
             ResizableOptionPane.showMessageDialog(owner, panel, "Command History", JOptionPane.PLAIN_MESSAGE);
         } finally {
             refresh.stop();
