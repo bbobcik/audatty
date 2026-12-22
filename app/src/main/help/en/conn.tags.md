@@ -54,11 +54,29 @@ Choosing a platform for a new tag suggests its name.
 Connections with the tag then get variables for their platform, see {topic:input.variables}.
 A platform that this Audatty version does not know is shown as **Unrecognized platform** and is kept until you choose another.
 
+## Detect the platform of a server
+
+1. Select one saved profile or one of its sessions.
+2. Choose {menu:tags.detect-platform}.
+   Audatty makes its own connection, as Connection Probes does, and reads `/etc/os-release`.
+3. Read the detected platform and the change that Audatty suggests.
+4. Select **Apply Platform**, or **Cancel** to keep everything as it is.
+
+Depending on your tags, Audatty assigns a tag that states the platform, creates one, or sets the platform on a tag with the suggested name.
+It removes another platform tag only from this connection, and names what the connection loses with it.
+Nothing is saved before you approve the change.
+
+Derived distributions such as Linux Mint are not supported.
+RHEL 6 and other old releases have no `/etc/os-release`, so choose their platform by hand.
+
 ## If it fails
 
 - **Edit Tags says that there are no tags.** Create one in **Manage Connection Tags** first.
 - **A command asks you to select a profile or group.** Select a saved item in the tree.
 - **A tag cannot be moved below another.** The other tag is already below it, so choose a different parent.
+- **The platform could not be detected.** Check that the profile can connect, or choose the platform by hand.
+- **The distribution is not supported.** Choose the closest platform by hand, or set the variables yourself.
+- **The connection or its tags changed.** Run the detection again.
 - **A tag cannot be deleted.** A saved view or predicate refers to it.
   Change or delete that view or predicate first.
 

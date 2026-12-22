@@ -5,6 +5,7 @@ import cz.auderis.audatty.settings.PlatformCatalog.VersionState;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -150,6 +151,34 @@ class PlatformCatalogTest {
             """)
     void labelsAPlatform(String id, String version, String label) {
         assertThat(PlatformCatalog.label(new TagPlatform(id, version))).isEqualTo(label);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NONE", textBlock = """
+            # ID in os-release,     VERSION_ID,  platform, tag version
+            debian,                 12,          debian,   12
+            debian,                 NONE,        debian,   NONE
+            ubuntu,                 24.04,       ubuntu,   24.04
+            ubuntu,                 24,          ubuntu,   NONE
+            rhel,                   8.10,        rhel,     8
+            centos,                 7,           rhel,     7
+            rocky,                  9.4,         rhel,     9
+            almalinux,              10.0,        rhel,     10
+            ol,                     9.4,         rhel,     9
+            fedora,                 44,          fedora,   44
+            sles,                   15.6,        suse,     15
+            opensuse-leap,          16.0,        suse,     16
+            opensuse-tumbleweed,    20261221,    suse,     tumbleweed
+            alpine,                 3.20.3,      alpine,   3.20
+            alpine,                 3.21_alpha1, alpine,   NONE
+            arch,                   20261220,    arch,     NONE
+            linuxmint,              22,          NONE,     NONE
+            amzn,                   2023,        NONE,     NONE
+            """)
+    void mapsAReleaseToThePlatformThatTagsUse(String id, String versionId, String platform, String version) {
+        var expected = platform == null ? Optional.<TagPlatform>empty() : Optional.of(new TagPlatform(platform, version));
+
+        assertThat(PlatformCatalog.fromRelease(id, versionId == null ? "" : versionId)).isEqualTo(expected);
     }
 
     @ParameterizedTest

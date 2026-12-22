@@ -150,11 +150,15 @@
             "tags.manage",
             "tags.relationships",
             "tags.copy-timeout",
+            "tags.detect-platform",
             "tags.menu",
             "problem.NO_TAGS",
             "problem.NO_SAVED_TARGET",
             "problem.INVALID_TAG_PARENT",
             "problem.TAG_REFERENCES_UNRESOLVED",
+            "problem.PLATFORM_DETECTION_FAILED",
+            "problem.PLATFORM_NOT_SUPPORTED",
+            "problem.PLATFORM_TARGET_CHANGED",
             "problem.PLATFORM_AMBIGUOUS",
             "problem.PLATFORM_UNRECOGNIZED"
           ]

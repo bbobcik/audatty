@@ -65,6 +65,7 @@ final class DesktopMenuActions {
         void chooseEnvironment(JFrame frame);
         void showConnectionProbes(JFrame frame);
         void showCanaryProbes(JFrame frame);
+        void detectPlatform(JFrame frame);
         void showNamedTunnels(JFrame frame);
         boolean activateSession(ActiveSessionNode session, boolean focus);
         void showDiagnostics(JFrame frame);
@@ -163,6 +164,7 @@ final class DesktopMenuActions {
     private Action removeGroupAction;
     private Action environmentAction;
     private Action probesAction;
+    private Action detectPlatformAction;
     private MainWindowActionSet actionSet;
     private Action managerVisibilityAction;
     private Action detailedStatusVisibilityAction;
@@ -246,6 +248,7 @@ final class DesktopMenuActions {
         environmentAction = action("Set Profile Environment…", () -> desktop.chooseEnvironment(frame));
         probesAction = action("Connection Probes…", () -> desktop.showConnectionProbes(frame));
         final Action canaryProbesAction = action("Canary Probes…", () -> desktop.showCanaryProbes(frame));
+        detectPlatformAction = action("Detect Platform…", () -> desktop.detectPlatform(frame));
         final Action tunnelAction = action("Named Tunnels…", () -> desktop.showNamedTunnels(frame));
         final Action searchSessionsAction = action("Find Across Sessions…", () -> SessionSearchDialog.show(
                 frame, () -> desktop.sessions().sessions(), session -> desktop.activateSession(session, true)));
@@ -276,6 +279,7 @@ final class DesktopMenuActions {
                 editTagsAction,
                 tagRelationshipsAction,
                 tagTimeoutAction,
+                detectPlatformAction,
                 renameGroupAction,
                 moveGroupAction,
                 removeGroupAction,
@@ -575,8 +579,9 @@ final class DesktopMenuActions {
         enable(removeGroupAction, localGroup, "Select a local group below Connections.");
         enable(moveGroupAction, localGroup || localProfile, "Select a local saved profile or group.");
         enable(environmentAction, desktop.acceptsSessions() && environmentTarget(), "Select a saved profile or one of its sessions.");
-        enable(probesAction, desktop.acceptsSessions() && desktop.selectedUserObject().flatMap(desktop::profileFor).isPresent(),
-                "Select a saved profile or one of its sessions.");
+        boolean probeTarget = desktop.acceptsSessions() && desktop.selectedUserObject().flatMap(desktop::profileFor).isPresent();
+        enable(probesAction, probeTarget, "Select a saved profile or one of its sessions.");
+        enable(detectPlatformAction, probeTarget, "Select a saved profile or one of its sessions.");
     }
 
     private boolean environmentTarget() {

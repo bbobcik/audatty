@@ -383,6 +383,9 @@ public final class MainWindowFactory {
             @Override public void chooseEnvironment(JFrame frame) { connections.chooseEnvironment(frame); }
             @Override public void showConnectionProbes(JFrame frame) { operatorTools.showConnectionProbes(frame); }
             @Override public void showCanaryProbes(JFrame frame) { operatorTools.showCanaryProbes(frame); }
+            @Override public void detectPlatform(JFrame frame) {
+                operatorTools.detectPlatform(frame, connections.organizationDesktop()::offerPlatform);
+            }
             @Override public void showNamedTunnels(JFrame frame) { operatorTools.showNamedTunnels(frame); }
             @Override public boolean activateSession(ActiveSessionNode session, boolean focus) { return MainWindowFactory.this.activateSession(session, focus); }
             @Override public void showDiagnostics(JFrame frame) { operatorTools.showDiagnostics(frame); }

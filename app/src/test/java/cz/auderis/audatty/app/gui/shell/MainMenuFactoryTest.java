@@ -26,6 +26,7 @@ class MainMenuFactoryTest {
                 action("Edit Selected Tags"),
                 action("Tag Relationships"),
                 action("Copy Shell Timeout to Tagged Profiles"),
+                action("Detect Platform"),
                 action("Rename Group"),
                 action("Move to Group"),
                 action("Remove Group"),
@@ -78,7 +79,7 @@ class MainMenuFactoryTest {
                         New Connection, Open Session, Find Saved Connections | Add Profile, Add Group \
                         | Edit Profile, Set Profile Environment, Duplicate, Organize[Rename Group, Move to Group, Move Up, Move Down], \
                         Remove Profile, Remove Group | Tags[Edit Selected Tags, Manage Connection Tags, Tag Relationships, \
-                        Copy Shell Timeout to Tagged Profiles], File Inventory
+                        Copy Shell Timeout to Tagged Profiles, Detect Platform], File Inventory
                         Reconnect, Disconnect, Separate Window, Close Session | Copy, Paste, Selection[] \
                         | Find in Terminal, Command History, Capture Terminal, Find Across Sessions \
                         | Command Editor, Input Sequences, Open SFTP, Shell[Hold Shell, Special Keys, Target Server Snippets] \

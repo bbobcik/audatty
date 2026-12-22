@@ -37,6 +37,7 @@ public final class MainMenuFactory {
             Action editTagsAction,
             Action tagRelationshipsAction,
             Action tagTimeoutAction,
+            Action detectPlatformAction,
             Action renameGroupAction,
             Action moveGroupAction,
             Action removeGroupAction,
@@ -77,6 +78,7 @@ public final class MainMenuFactory {
         identify(editTagsAction, "tags.edit");
         identify(tagRelationshipsAction, "tags.relationships");
         identify(tagTimeoutAction, "tags.copy-timeout");
+        identify(detectPlatformAction, "tags.detect-platform");
         identify(renameGroupAction, "connection.rename-group");
         identify(moveGroupAction, "connection.move-group");
         identify(removeGroupAction, "connection.remove-group");
@@ -162,7 +164,8 @@ public final class MainMenuFactory {
         connections.add(organize);
         addItems(connections, actions.removeProfile(), removeGroupAction);
         connections.addSeparator();
-        var tags = menu("Tags", editTagsAction, manageTagsAction, tagRelationshipsAction, tagTimeoutAction);
+        var tags = menu("Tags", editTagsAction, manageTagsAction, tagRelationshipsAction, tagTimeoutAction,
+                detectPlatformAction);
         MenuCommands.identify(tags, "tags.menu");
         connections.add(tags);
         addItems(connections, fileInventoryAction);

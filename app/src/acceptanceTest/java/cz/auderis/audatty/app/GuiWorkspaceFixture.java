@@ -62,6 +62,17 @@ final class GuiWorkspaceFixture implements AutoCloseable {
 
     GuiWorkspaceFixture(Path home, SshShellSessionConnector connector, Supplier<DisplaySetup> sampler,
                         Supplier<List<DisplayObservation>> displays, SftpTransferService transfers) throws IOException {
+        this(home, connector, sampler, displays, transfers, null);
+    }
+
+    static GuiWorkspaceFixture probing(Path home, SshShellSessionConnector connector,
+                                       cz.auderis.audatty.ssh.probe.SshProbeExecutor probes) throws IOException {
+        return new GuiWorkspaceFixture(home, connector, null, null, null, probes);
+    }
+
+    private GuiWorkspaceFixture(Path home, SshShellSessionConnector connector, Supplier<DisplaySetup> sampler,
+                                Supplier<List<DisplayObservation>> displays, SftpTransferService transfers,
+                                cz.auderis.audatty.ssh.probe.SshProbeExecutor probes) throws IOException {
         previousHome = System.setProperty("user.home", home.toString());
         Path profile = Files.createDirectories(home.resolve(".audatty"));
         settingsFile = profile.resolve("settings.json");
@@ -79,6 +90,7 @@ final class GuiWorkspaceFixture implements AutoCloseable {
                 @Override protected void configure() {
                     bind(SshShellSessionConnector.class).toInstance(connector);
                     if (transfers != null) bind(SftpTransferService.class).toInstance(transfers);
+                    if (probes != null) bind(cz.auderis.audatty.ssh.probe.SshProbeExecutor.class).toInstance(probes);
                 }
             }));
             factory = injector.getInstance(MainWindowFactory.class);

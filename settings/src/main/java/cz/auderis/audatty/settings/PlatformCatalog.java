@@ -67,6 +67,33 @@ public final class PlatformCatalog {
         return Optional.empty();
     }
 
+    /**
+     * The platform that a tag would state for a server with this ID and VERSION_ID in /etc/os-release.
+     * Derived distributions are not guessed from others, because they number their versions differently.
+     */
+    public static Optional<TagPlatform> fromRelease(String id, String versionId) {
+        var platform = switch (id) {
+            case "debian" -> Platform.DEBIAN;
+            case "ubuntu" -> Platform.UBUNTU;
+            case "rhel", "centos", "rocky", "almalinux", "ol" -> Platform.RHEL;
+            case "fedora" -> Platform.FEDORA;
+            case "sles", "opensuse-leap", "opensuse-tumbleweed" -> Platform.SUSE;
+            case "alpine" -> Platform.ALPINE;
+            case "arch" -> Platform.ARCH;
+            default -> null;
+        };
+        if (platform == null) return Optional.empty();
+        var parts = versionId.split("\\.");
+        String version = switch (platform) {
+            case ARCH -> null;
+            case UBUNTU, ALPINE -> parts.length < 2 ? null : parts[0] + "." + parts[1];
+            case SUSE -> id.equals("opensuse-tumbleweed") ? "tumbleweed" : parts[0];
+            default -> parts[0];
+        };
+        boolean usable = version != null && platform.versionForm.matcher(version).matches();
+        return Optional.of(new TagPlatform(platform.id, usable ? version : null));
+    }
+
     /** Whether both the platform and the form of its version are usable. */
     public static boolean recognizes(TagPlatform platform) {
         return platform != null && find(platform.id()).isPresent() && versionState(platform) != VersionState.MALFORMED;

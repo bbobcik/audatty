@@ -15,6 +15,8 @@ import cz.auderis.audatty.app.gui.editor.ServerSnippetDialog;
 import cz.auderis.audatty.app.gui.editor.ServerSnippets;
 import cz.auderis.audatty.app.gui.forwarding.NamedForwarding;
 import cz.auderis.audatty.app.gui.forwarding.NamedForwardingDialog;
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+import cz.auderis.audatty.app.gui.connection.PlatformDetectionDialog;
 import cz.auderis.audatty.app.gui.probe.CanaryProbeDialog;
 import cz.auderis.audatty.app.gui.probe.CanaryProbeRun;
 import cz.auderis.audatty.app.gui.probe.HumanProbeDialog;
@@ -32,7 +34,10 @@ import cz.auderis.audatty.settings.SavedServerProfile;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshForwardingRegistry;
 import cz.auderis.audatty.ssh.hostkey.KnownHostsStore;
+import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
 import cz.auderis.audatty.ssh.probe.SshProbeExecutor;
+import cz.auderis.audatty.ssh.probe.SshProbeStatus;
+import cz.auderis.audatty.ssh.probe.StandardProbeCatalog;
 import java.awt.Component;
 import java.awt.Font;
 import java.awt.Window;
@@ -226,6 +231,51 @@ final class DesktopOperatorTools {
                 reviewed.port(), reviewed.username());
         HumanProbeDialog.show(frame, target, probeExecutor, probeHistory, () -> desktop.parameters(frame, source, () -> true),
                 () -> desktop.acceptsSessions() && desktop.findNode(source) != null && source.profile() == reviewed);
+    }
+
+    /**
+     * What the platform probe gave.
+     *
+     * @param release such as {@code rocky 9.4}, or empty without a usable answer
+     * @param cause why the connection failed, as it was logged, or null
+     */
+    record Release(String release, String cause) {}
+
+    /** Takes over what was read from a connection. */
+    @FunctionalInterface
+    interface PlatformOffer {
+        void offer(JFrame frame, ServerNode server, SavedServerProfile reviewed, Release release);
+    }
+
+    void detectPlatform(JFrame frame, PlatformOffer offer) {
+        var server = desktop.selectedUserObject().flatMap(desktop::profileFor).orElse(null);
+        if (server == null) {
+            desktop.problem(frame, "Detect platform", "NO_SAVED_TARGET", "Select a saved profile or one of its sessions.");
+            return;
+        }
+        var reviewed = server.profile();
+        var parameters = desktop.parameters(frame, server, () -> true).orElse(null);
+        if (parameters == null) return;
+        var probe = StandardProbeCatalog.definitions().stream()
+                .filter(definition -> definition.id().equals("platform-release")).findFirst().orElseThrow();
+        PlatformDetectionDialog.run(frame, reviewed.username() + "@" + reviewed.host() + ":" + reviewed.port(),
+                () -> readRelease(parameters, probe),
+                release -> {
+                    if (desktop.acceptsSessions()) offer.offer(frame, server, reviewed, release);
+                });
+    }
+
+    private Release readRelease(SshConnectionParameters parameters, SshProbeDefinition probe) {
+        try {
+            var result = probeExecutor.execute(parameters, probe, () -> !Thread.currentThread().isInterrupted());
+            var release = result.status() == SshProbeStatus.SUCCEEDED ? result.parsedFields().getOrDefault("release", "") : "";
+            return new Release(release, null);
+        } catch (IOException | RuntimeException failure) {
+            // A cancelled detection is not a failure, and nobody reads its answer.
+            var cause = Thread.currentThread().isInterrupted() ? null : OperationDiagnostics.forFailure(log,
+                    "Detect platform", failure, "The connection or the check failed.");
+            return new Release("", cause);
+        }
     }
 
     void showCanaryProbes(JFrame frame) {

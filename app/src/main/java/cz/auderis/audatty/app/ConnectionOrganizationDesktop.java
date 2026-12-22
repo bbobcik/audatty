@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+import cz.auderis.audatty.app.diagnostics.PlatformNotice;
 import cz.auderis.audatty.app.gui.connection.*;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.*;
@@ -383,6 +384,117 @@ final class ConnectionOrganizationDesktop {
         }
         access.problem(frame, "Edit tags", "NO_SAVED_TARGET",
                 "Select a saved profile or group in the connection tree, then choose Edit Selected Tags.");
+    }
+
+    /** Compares the detected release with the platform of the connection, and saves a change only after approval. */
+    void offerPlatform(JFrame frame, ServerNode server, SavedServerProfile reviewed, DesktopOperatorTools.Release read) {
+        var release = read.release();
+        var profile = inventoryRow(server, reviewed);
+        if (profile == null) {
+            platformTargetChanged(frame);
+            return;
+        }
+        var tree = access.settings().configurationTree();
+        var organization = tree.organization();
+        var current = organization.platform(profile.identity(), profile.ancestors());
+        var offer = PlatformDetection.offer(release, current, organization, profile.identity());
+        var lines = new java.util.ArrayList<String>();
+        lines.add("Connection: " + profile.name());
+        if (offer instanceof PlatformDetection.Offer.Manual manual) {
+            if (read.cause() != null) lines.add(read.cause());
+            offerManualPlatform(frame, lines, release, manual.reason());
+            return;
+        }
+        lines.add(current.status() == PlatformChoice.Status.NONE ? "Current platform: none"
+                : PlatformNotice.describe(current, organization).text().replaceFirst("^Platform", "Current platform"));
+        TagDefinition bound = null;
+        List<TagDefinition> candidates = List.of();
+        List<TagDefinition> replaced = List.of();
+        switch (offer) {
+            case PlatformDetection.Offer.Matches matches -> {
+                lines.add(detected(matches.platform(), release));
+                lines.add("The connection already has this platform. Nothing changes.");
+                PlatformDetectionDialog.review(frame, lines, List.of(), null);
+                return;
+            }
+            case PlatformDetection.Offer.Assign assign -> {
+                lines.add(detected(assign.platform(), release));
+                replaced = assign.replaced();
+                candidates = assign.candidates();
+                if (candidates.isEmpty()) {
+                    bound = PlatformDetection.newTag(assign.platform(), organization);
+                    lines.add("Create the tag “" + bound.label() + "” with this platform and assign it to the connection.");
+                } else if (candidates.size() == 1) {
+                    var kept = organization.membershipIndex().profileTags(profile.identity()).contains(candidates.getFirst().id());
+                    lines.add((kept ? "Keep" : "Assign") + " the tag “" + candidates.getFirst().label()
+                            + (kept ? "” on the connection." : "” to the connection."));
+                }
+            }
+            case PlatformDetection.Offer.Bind bind -> {
+                lines.add(detected(bind.platform(), release));
+                replaced = bind.replaced();
+                bound = bind.tag().withPlatform(bind.platform());
+                lines.add("Set the platform " + PlatformCatalog.label(bind.platform()) + " on the existing tag “"
+                        + bound.label() + "” and assign it to the connection.");
+                lines.add("The tag is on " + assignments(organization, bound.id()) + ", which get the platform too.");
+            }
+            case PlatformDetection.Offer.Manual manual -> throw new IllegalStateException(manual.reason());
+        }
+        var inherited = organization.membershipIndex().effectiveProfileTags(profile.identity(), profile.ancestors()).stream()
+                .filter(membership -> !membership.inheritedFrom().isEmpty())
+                .map(OrganizationSettings.EffectiveMembership::tagId).collect(java.util.stream.Collectors.toSet());
+        for (var previous : replaced) {
+            lines.add("Remove the tag “" + previous.label() + "” from the connection.");
+            var losses = PlatformDetection.losses(previous, tree);
+            if (!losses.isEmpty() && !inherited.contains(previous.id())) {
+                lines.add("The connection loses its " + String.join("; ", losses) + ".");
+            }
+        }
+        int choice = PlatformDetectionDialog.review(frame, lines,
+                candidates.stream().map(TagDefinition::label).toList(), "Apply Platform");
+        if (choice < 0) return;
+        var chosen = bound != null ? bound : candidates.get(choice);
+        var base = access.settings();
+        if (!base.configurationTree().organization().equals(organization)
+                || !profile.equals(inventoryRow(server, reviewed))) {
+            platformTargetChanged(frame);
+            return;
+        }
+        var updated = PlatformDetection.apply(chosen, replaced, organization, profile.identity());
+        access.commit(frame, frame, base, base.configurationTree().withOrganization(updated), () -> {});
+    }
+
+    private static String detected(TagPlatform platform, String release) {
+        return "Detected: " + PlatformCatalog.label(platform) + " (" + release + ")";
+    }
+
+    private void offerManualPlatform(JFrame frame, List<String> lines, String release, String reason) {
+        boolean unsupported = reason.equals(PlatformDetection.NOT_SUPPORTED);
+        if (unsupported) lines.add("Detected: " + release);
+        var recovery = OperationDiagnostics.report(log, "Detect platform", reason, unsupported
+                ? "This distribution is not supported. Choose the closest platform by hand, or set the variables yourself."
+                : "The platform could not be detected. Check that the profile can connect, or choose the platform by hand.");
+        lines.add(recovery);
+        if (PlatformDetectionDialog.manual(frame, lines, reason)) manageConnectionTags(frame, frame);
+    }
+
+    /** The inventory row of the connection while it is still the reviewed one, otherwise null. */
+    private ConnectionInventory.Result inventoryRow(ServerNode server, SavedServerProfile reviewed) {
+        if (access.findNode(server) == null || server.profile() != reviewed) return null;
+        var key = access.key(server);
+        return ConnectionInventory.capture(access.root()).search("").stream()
+                .filter(result -> result.key().equals(key) && !result.ambiguous()).findFirst().orElse(null);
+    }
+
+    private void platformTargetChanged(JFrame frame) {
+        access.problem(frame, "Detect platform", "PLATFORM_TARGET_CHANGED",
+                "The connection or its tags changed, so nothing was saved. Run the detection again.");
+    }
+
+    private static String assignments(OrganizationSettings organization, String tagId) {
+        long profiles = organization.profileMemberships().stream().filter(member -> member.tagId().equals(tagId)).count();
+        long groups = organization.groupMemberships().stream().filter(member -> member.tagId().equals(tagId)).count();
+        return profiles + (profiles == 1 ? " connection and " : " connections and ") + groups + (groups == 1 ? " group" : " groups");
     }
 
     void copyTimeoutToTag(JFrame frame) {
