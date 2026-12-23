@@ -23,5 +23,11 @@ restore_state() {
         kind_reject
         : > "$dir/rejected/complete"
     fi
-    kind_restore && kind_load
+    kind_restore || return 1
+    # A service that is started here must not inherit the narrow umask of this script.
+    umask 022
+    kind_load
+    loaded=$?
+    umask 077
+    return $loaded
 }

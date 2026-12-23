@@ -101,3 +101,16 @@ tasks.register('sftpFileOperationsIntegrationTest', Test) {
     filter { includeTestsMatching '*SftpFileOperationsOpenSshIT' }
     addTestListener(new RequiredCases(2))
 }
+
+tasks.register('lockoutGuardIntegrationTest', Test) {
+    description = 'Runs the lockout safety net scripts against disposable SSH servers.'
+    group = 'verification'
+    testClassesDirs = sourceSets.integrationTest.output.classesDirs
+    classpath = sourceSets.integrationTest.runtimeClasspath
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf('Requires a live Docker environment') { true }
+    systemProperty 'audatty.guard.scripts', rootProject.file('app/src/main/resources/cz/auderis/audatty/app/guard')
+    systemProperty 'logback.configurationFile', file('src/integrationTest/resources/ssh/logback-lockout.xml')
+    filter { includeTestsMatching '*LockoutGuardIT' }
+    addTestListener(new RequiredCases(11))
+}

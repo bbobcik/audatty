@@ -105,6 +105,7 @@ arm_guard() {
         refuse GUARD_UNSUPPORTED "the countdown did not start"
     fi
     echo "Audatty safety net started. To restore by hand: sudo sh $dir/restore.sh"
+    kind_notes
 }
 
 case $1 in

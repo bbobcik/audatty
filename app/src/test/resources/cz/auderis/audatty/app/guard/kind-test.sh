@@ -10,3 +10,4 @@ kind_save() { cp /tmp/guard-test/config "$dir/before/config"; }
 kind_reject() { cp /tmp/guard-test/config "$dir/rejected/config"; }
 kind_restore() { [ ! -e /tmp/guard-test/failing ] && cp "$dir/before/config" /tmp/guard-test/config; }
 kind_load() { true; }
+kind_notes() { true; }
