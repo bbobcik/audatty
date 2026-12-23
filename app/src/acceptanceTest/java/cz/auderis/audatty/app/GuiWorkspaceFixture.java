@@ -252,6 +252,8 @@ final class GuiWorkspaceFixture implements AutoCloseable {
                 for (Window child : frame.getOwnedWindows()) child.dispose();
                 frame.dispose();
             });
+            // Let windowClosed handlers queue their final writes before JUnit removes the profile.
+            edt(factory::pendingLayoutWrites).orTimeout(10, TimeUnit.SECONDS).join();
         } finally {
             restoreHome();
         }

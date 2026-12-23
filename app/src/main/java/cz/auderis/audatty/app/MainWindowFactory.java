@@ -179,6 +179,10 @@ public final class MainWindowFactory {
         workspaceLayouts.restoreStartupPosition(inventory);
     }
 
+    java.util.concurrent.CompletableFuture<Void> pendingLayoutWrites() {
+        return workspaceLayouts.writes();
+    }
+
     JFrame create(Supplier<DisplaySetup> sampler) {
         return create(sampler, new WindowsDisplayInventory()::sample);
     }
