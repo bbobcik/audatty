@@ -275,7 +275,8 @@ class SessionWorkspaceToolsAcceptanceTest {
                     button.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow());
             edt(() -> {
                 var menu = input.getComponentPopupMenu();
-                var choices = Arrays.stream(menu.getComponents()).map(JRadioButtonMenuItem.class::cast).toList();
+                var choices = Arrays.stream(menu.getComponents()).filter(JRadioButtonMenuItem.class::isInstance)
+                        .map(JRadioButtonMenuItem.class::cast).toList();
                 assertThat(choices).extracting(JRadioButtonMenuItem::getText).containsExactly(
                         "Enable all input", "Disable keyboard", "Disable mouse input", "Disable all input");
                 var icons = new java.util.HashSet<Icon>();
@@ -543,12 +544,12 @@ class SessionWorkspaceToolsAcceptanceTest {
                 throw new AssertionError("Local file missing");
             });
             click(wizard, "Prepare selection");
-            await(() -> button(wizard, "Copy launch command").isEnabled());
+            await(() -> button(wizard, "Save script file…").isEnabled());
             assertThat(edt(() -> field(wizard, JTextArea.class).getText())).contains("~/edited", "printf 'fixture'");
-            click(wizard, "Back");
+            click(wizard, "Edit selection");
             await(() -> button(wizard, "Prepare selection").isEnabled());
             click(wizard, "Prepare selection");
-            await(() -> button(wizard, "Copy launch command").isEnabled());
+            await(() -> button(wizard, "Save script file…").isEnabled());
             SwingUtilities.invokeLater(() -> button(wizard, "Save script file…").doClick(0));
             var chooserWindow = dialog("Save installation script");
             var saved = home.resolve("prepared-install.sh");
@@ -563,11 +564,20 @@ class SessionWorkspaceToolsAcceptanceTest {
             assertThat(body).contains("~/edited");
             var token = java.util.regex.Pattern.compile("(?m)^run=([a-f0-9]{32})$").matcher(body);
             assertThat(token.find()).isTrue();
-            String prefix = "\033]8248;audatty-install;1;" + token.group(1) + ";1;";
-            edt(() -> session.terminalPanel().acceptOutput((prefix + "1;0;ready;7376632d617070;626f78;2f737276;62617368\007"
+            // Saving a script keeps the wizard passive; only its own reviewed inspection accepts terminal reports.
+            assertThat(writes).isEmpty();
+            edt(() -> buttons(wizard).filter(JCheckBox.class::isInstance)
+                    .filter(box -> box.getText().contains("ready prompt")).findFirst().orElseThrow().doClick(0));
+            click(wizard, "Inspect");
+            assertThat(writes.poll(5, TimeUnit.SECONDS)).isNotBlank();
+            // Each prepare, edit and inspect starts a revision, so this inspection is the fourth.
+            String prefix = "\033]8248;audatty-install;2;" + token.group(1) + ";4;inspect;";
+            edt(() -> session.terminalPanel().acceptOutput((prefix + "1;0;context;7376632d617070;626f78;2f737276;62617368;6670;2f737276;2f737276\007"
                     + prefix + "2;1;effect;file;create;2f7372762f636865636b;46696c65\007"
-                    + prefix + "3;0;inspected\007" + prefix + "4;0;cancelled\007").getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
-            await(() -> snippetStatusContains(wizard, "Cancelled before changes"));
+                    + prefix + "3;0;failure;conflict\007").getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+            await(() -> snippetStatusContains(wizard, "/srv/check"));
+            await(() -> children(wizard).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                    .anyMatch(label -> label.getText().contains("Installation stopped (conflict)")));
             assertThat(writes).isEmpty();
         }
     }
@@ -594,7 +604,7 @@ class SessionWorkspaceToolsAcceptanceTest {
             assertThat(edt(copy::isEnabled)).isTrue();
             click(picker, "Copy Built-in to Local");
             click(dialog("Copy Built-in Snippets"), "Keep Existing");
-            await(() -> snippetStatusContains(picker, "Copied 26 · Skipped 1 existing files"));
+            await(() -> snippetStatusContains(picker, "Copied 31 · Skipped 1 existing files"));
             assertThat(edt(choices::getSelectedItem)).hasToString("Local check");
             assertThat(Files.readString(original)).isEqualTo("# existing user file\n");
             assertThat(snippets.resolve("bash/timeout.sh")).isRegularFile();
@@ -603,7 +613,7 @@ class SessionWorkspaceToolsAcceptanceTest {
             assertThat(snippets.resolve("generic/tmux-session-defaults.sh")).isRegularFile();
             click(picker, "Copy Built-in to Local");
             click(dialog("Copy Built-in Snippets"), "Replace Existing");
-            await(() -> snippetStatusContains(picker, "Copied 0 · Replaced 27 · Skipped 0 existing files"));
+            await(() -> snippetStatusContains(picker, "Copied 0 · Replaced 32 · Skipped 0 existing files"));
             assertThat(original).content().contains("#~# audatty-snippet: color-prompt");
             assertThat(edt(choices::getSelectedItem)).hasToString("Local check");
             edt(() -> children(picker).filter(JComboBox.class::isInstance).map(JComboBox.class::cast)

@@ -103,8 +103,14 @@ class SessionHeaderLayoutAcceptanceTest {
                 if (shown > 0) assertThat(toolbar.getWidth()).isEqualTo(toolbar.getPreferredSize().width);
                 counts.add(shown);
             }
-            assertThat(List.copyOf(counts)).startsWith(8, 7).endsWith(1, 0).isSortedAccordingTo(java.util.Comparator.reverseOrder());
-            assertThat(counts.size()).isGreaterThan(6);
+            // The overflow button needs room of its own, so the first step moves as many commands as that room takes.
+            // Its width follows the platform font; every later step moves exactly one.
+            int tool = toolbar.getComponent(0).getPreferredSize().width;
+            int first = 7 - (more.getPreferredSize().width + 6) / tool;
+            var expected = java.util.stream.IntStream.iterate(first, count -> count >= 0, count -> count - 1).boxed();
+            assertThat(List.copyOf(counts)).containsExactlyElementsOf(
+                    java.util.stream.Stream.concat(java.util.stream.Stream.of(8), expected).toList());
+            assertThat(first).as("commands left beside the overflow button").isGreaterThanOrEqualTo(5);
         });
     }
 
