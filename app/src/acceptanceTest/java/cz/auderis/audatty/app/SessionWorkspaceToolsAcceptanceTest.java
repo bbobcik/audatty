@@ -161,6 +161,7 @@ class SessionWorkspaceToolsAcceptanceTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void fullScreenSuspendsForAnotherApplicationAndRestoresOnReturn(boolean detached) throws Exception {
+        assumeWindowManager();
         try (var app = fixture(new LinkedBlockingQueue<>())) {
             var session = connected(app);
             if (detached) edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
@@ -184,7 +185,10 @@ class SessionWorkspaceToolsAcceptanceTest {
                 robot.setAutoDelay(50);
                 for (int i = 0; i < 2; i++) {
                     if (i == 1 && Platform.isWindows()) altTab(robot);
-                    else click(robot, monitor.x + 80, monitor.y + 100);
+                    else {
+                        raise(ready);
+                        click(robot, monitor.x + 80, monitor.y + 100);
+                    }
                     await(() -> SwingUtilities.getWindowAncestor(terminal) == source && !source.isFocused());
                     edt(() -> assertThat(menuItem(source, "Terminal Full Screen").isEnabled()).isTrue());
                     if (i == 1 && Platform.isWindows()) altTab(robot);
@@ -192,6 +196,7 @@ class SessionWorkspaceToolsAcceptanceTest {
                     await(() -> terminal.isFocusOwner() && SwingUtilities.getWindowAncestor(terminal) != source);
                     edt(() -> assertThat(SwingUtilities.getWindowAncestor(terminal).getBounds()).isEqualTo(monitor));
                 }
+                raise(ready);
                 click(robot, monitor.x + 80, monitor.y + 100);
                 await(() -> SwingUtilities.getWindowAncestor(terminal) == source && !source.isFocused());
                 edt(() -> app.factory.closeSession(session));
@@ -210,6 +215,16 @@ class SessionWorkspaceToolsAcceptanceTest {
         robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
     }
 
+    /**
+     * Asks the other application to come forward before it is clicked. Only Windows keeps its always-on-top window above
+     * a full-screen window that has been restored; elsewhere the click would land on the full-screen window.
+     */
+    private static void raise(Path ready) throws InterruptedException, java.io.IOException {
+        if (Platform.isWindows()) return;
+        Path request = Files.createFile(ForegroundWindow.raiseRequest(ready));
+        await(() -> !Files.exists(request));
+    }
+
     private static void altTab(Robot robot) {
         robot.keyPress(KeyEvent.VK_ALT);
         robot.keyPress(KeyEvent.VK_TAB);
@@ -219,12 +234,23 @@ class SessionWorkspaceToolsAcceptanceTest {
     }
 
     public static class ForegroundWindow {
+        static Path raiseRequest(Path ready) {
+            return ready.resolveSibling(ready.getFileName() + ".raise");
+        }
+
         public static void main(String[] arguments) throws Exception {
+            var request = raiseRequest(Path.of(arguments[0]));
             SwingUtilities.invokeAndWait(() -> {
                 var frame = new JFrame("Other application");
                 frame.setAlwaysOnTop(true);
                 frame.setBounds(Integer.parseInt(arguments[1]) + 20, Integer.parseInt(arguments[2]) + 40, 180, 140);
                 frame.setVisible(true);
+                new javax.swing.Timer(20, _ -> {
+                    if (!Files.exists(request)) return;
+                    frame.toFront();
+                    frame.requestFocus();
+                    if (!request.toFile().delete()) throw new IllegalStateException("Cannot acknowledge the raise request");
+                }).start();
             });
             Files.createFile(Path.of(arguments[0]));
         }

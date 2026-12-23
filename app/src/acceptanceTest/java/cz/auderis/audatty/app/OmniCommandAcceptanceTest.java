@@ -41,6 +41,7 @@ class OmniCommandAcceptanceTest {
 
     @Test
     void focusesTheVisibleTerminalAndSwitchesExactSessionsAcrossWindows() throws Exception {
+        assumeWindowManager();
         try (var app = fixture()) {
             app.open("gateway");
             await(() -> ready(app).size() == 1);

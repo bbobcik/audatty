@@ -35,6 +35,7 @@ import java.util.Base64;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -80,23 +81,19 @@ class SwingHostKeyPromptAcceptanceTest {
         try {
             var verification = startVerification(policy, publicKey(KEY));
             JDialog dialog = awaitDialog("Trust SSH host key");
-            onEdt(() -> {
-                var content = textArea(dialog);
-                assertThat(content.getText()).contains("[2001:db8:0:0:0:0:0:1]:2222", "ssh-ed25519", FINGERPRINT);
+            var originalSize = onEdt(() -> {
+                assertThat(textArea(dialog).getText()).contains("[2001:db8:0:0:0:0:0:1]:2222", "ssh-ed25519", FINGERPRINT);
                 assertThat(dialog.getRootPane().getDefaultButton().getText()).isEqualTo("Cancel");
                 assertThat(dialog.isResizable()).isTrue();
-                var originalSize = dialog.getSize();
-                dialog.setSize(originalSize.width + 100, originalSize.height + 45);
-                dialog.validate();
-                assertThat(dialog.getWidth()).isGreaterThan(originalSize.width);
-                assertActionsFit(dialog, "Trust and Save", "Cancel");
-                dialog.setSize(originalSize.width - 30, originalSize.height + 45);
-                dialog.validate();
-                assertThat(dialog.getWidth()).isLessThan(originalSize.width);
-                assertActionsFit(dialog, "Trust and Save", "Cancel");
-                dialog.setSize(originalSize);
-                dialog.validate();
-                assertActionsFit(dialog, "Trust and Save", "Cancel");
+                return dialog.getSize();
+            });
+            resize(dialog, new Dimension(originalSize.width + 100, originalSize.height + 45),
+                    size -> size.width > originalSize.width);
+            resize(dialog, new Dimension(originalSize.width - 30, originalSize.height + 45),
+                    size -> size.width < originalSize.width);
+            resize(dialog, originalSize, originalSize::equals);
+            onEdt(() -> {
+                var content = textArea(dialog);
                 var lastLine = content.modelToView2D(content.getDocument().getLength());
                 assertThat(content.getVisibleRect().contains(lastLine)).isTrue();
                 saveEvidence(dialog, "first-use-" + ownerWidth);
@@ -144,6 +141,27 @@ class SwingHostKeyPromptAcceptanceTest {
         } finally {
             dispose(parent, "SSH host key changed");
         }
+    }
+
+    /**
+     * Resizes in a step of its own. A window manager reports each resize later, and the report of an earlier size
+     * can overwrite a newer one for a moment, so the size is read only after the reports have had time to arrive.
+     */
+    private static void resize(JDialog dialog, Dimension size, Predicate<Dimension> reached) throws Exception {
+        onEdt(() -> {
+            dialog.setSize(size);
+            return null;
+        });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        do {
+            Thread.sleep(200);
+        } while (!reached.test(onEdt(dialog::getSize)) && System.nanoTime() < deadline);
+        onEdt(() -> {
+            assertThat(dialog.getSize()).matches(reached, "resized to " + size);
+            dialog.validate();
+            assertActionsFit(dialog, "Trust and Save", "Cancel");
+            return null;
+        });
     }
 
     private static void assertActionsFit(JDialog dialog, String... labels) {

@@ -43,6 +43,7 @@ class SftpStageOneAcceptanceTest {
 
     @Test
     void shouldKeepCopyAndFocusWhileSwitchingSftpPresentation() throws Exception {
+        assumeWindowManager();
         var writes = new CopyOnWriteArrayList<byte[]>();
         var transfers = new Transfers();
         var local = Files.createDirectory(home.resolve("downloads"));

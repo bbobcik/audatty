@@ -40,6 +40,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 final class GuiWorkspaceFixture implements AutoCloseable {
     final MainWindowFactory factory;
@@ -206,6 +207,15 @@ final class GuiWorkspaceFixture implements AutoCloseable {
     static String labelText(JDialog dialog) {
         return children(dialog).filter(JLabel.class::isInstance).map(label -> ((JLabel) label).getText())
                 .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining(" ")).replaceAll("\\s+", " ");
+    }
+
+    /**
+     * Skips a test that depends on a window manager, as on a bare Xvfb display. Without one, X leaves no window focused
+     * after a dialog closes and nothing maximizes windows or keeps them on top; the missing maximize support reveals it.
+     */
+    static void assumeWindowManager() {
+        assumeTrue(java.awt.Toolkit.getDefaultToolkit().isFrameStateSupported(java.awt.Frame.MAXIMIZED_BOTH),
+                "Needs a window manager; start one, for example openbox, on the test display");
     }
 
     static void await(BooleanSupplier condition) throws InterruptedException {

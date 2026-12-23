@@ -21,6 +21,7 @@ class WindowPlacementAcceptanceTest {
     void shouldRestoreNormalBoundsAndOverviewPlacementAfterRestart(boolean maximize) throws Exception {
         Rectangle main;
         Rectangle overview;
+        if (maximize) assumeWindowManager();
         try (var app = fixture()) {
             var work = edt(() -> {
                 var graphics = app.frame.getGraphicsConfiguration();
