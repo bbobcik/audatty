@@ -22,6 +22,11 @@ A window with **Network Failure** in its title reports that the host name could 
 3. Look for the reason in the application log, see {topic:trouble.log}.
 4. Try **Reconnect** after you correct the cause.
 
+## After a change on the server
+
+Before you change the SSH server, start the lockout safety net, so that the server can undo the change.
+See {topic:trust.safety-net}.
+
 ## When to contact the administrator
 
 - The name and port are right, and the server still does not answer.
@@ -32,3 +37,4 @@ A window with **Network Failure** in its title reports that the host name could 
 - {topic:conn.routes}
 - {topic:probe.connection}
 - {topic:session.lifecycle}
+- {topic:trust.safety-net}

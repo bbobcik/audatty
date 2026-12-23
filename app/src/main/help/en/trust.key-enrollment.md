@@ -50,3 +50,4 @@ Keep your previous way of signing in until **Verify Login** succeeds.
 
 - {topic:trust.authentication}
 - {topic:input.snippets}
+- {topic:trust.safety-net}

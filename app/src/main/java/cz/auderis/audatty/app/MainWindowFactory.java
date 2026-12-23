@@ -137,6 +137,7 @@ public final class MainWindowFactory {
     private final MainMenuFactory mainMenuFactory;
     private final Provider<WorkspacePanel> workspacePanelProvider;
     private final Provider<StatusBarPanel> statusBarPanelProvider;
+    private final cz.auderis.audatty.ssh.guard.GuardLogin guardLogin;
 
     private StatusBarPanel statusBarPanel;
     private WorkspacePanel workspacePanel;
@@ -160,6 +161,7 @@ public final class MainWindowFactory {
     private SensitiveTextVault sensitiveTextVault;
     private DesktopTransfers transfers;
     private DesktopOperatorTools operatorTools;
+    private DesktopSafetyNets safetyNets;
     private DesktopConnectionNavigation navigation;
     private DesktopWindowLifecycle shutdown;
     private McpDesktopControls mcpDesktopControls;
@@ -326,6 +328,19 @@ public final class MainWindowFactory {
                 configurationProblem(owner, operation, reason, recovery);
             }
         }, namedForwarding, forwardingRegistry, probeExecutor, knownHosts, mcpAccessControl, mcpSessionRegistry, snippetLibrary, log);
+        safetyNets = new DesktopSafetyNets(new DesktopSafetyNets.Desktop() {
+            @Override public boolean acceptsSessions() { return shutdown.acceptsSessions(); }
+            @Override public boolean isOpen(ActiveSessionNode session) { return sessionWorkspace.contains(session) && !session.isRetiring(); }
+            @Override public Optional<ServerNode> profileFor(Object target) { return connections.profileFor(target); }
+            @Override public Optional<SshConnectionParameters> parameters(Window owner, ServerNode server, BooleanSupplier permitted) {
+                return connectionParameters(owner, server, permitted);
+            }
+            @Override public Window windowFor(ActiveSessionNode session) { return MainWindowFactory.this.windowFor(session); }
+            @Override public void problem(Component owner, String operation, String reason, String recovery) {
+                configurationProblem(owner, operation, reason, recovery);
+            }
+            @Override public void refreshActions() { refreshActionState(); }
+        }, guardLogin, log);
         interaction = new DesktopSessionInteraction(new DesktopSessionInteraction.Desktop() {
             @Override public void updateStatus(ActiveSessionNode session) { controls.updateStatus(session); }
             @Override public JFrame mainFrame() { return mainFrame; }
@@ -361,6 +376,7 @@ public final class MainWindowFactory {
             @Override public McpDesktopControls mcpControls() { return mcpDesktopControls(); }
             @Override public DesktopSessionInteraction interaction() { return interaction; }
             @Override public DesktopSessionControls controls() { return controls; }
+            @Override public boolean safetyNetRunning() { return safetyNets.anyWatching(); }
             @Override public ApplicationSettings settings() { return desktopSettings().settings(); }
             @Override public boolean canLeaveEditor() { return navigation.canLeaveEditor(); }
             @Override public InputSequenceDesktop inputSequences() { return connections.inputSequences(); }
@@ -371,6 +387,7 @@ public final class MainWindowFactory {
         help = new HelpDesktop(mainFrame, window -> workspaceLayouts.place(window, DialogPlacementPreferences.Type.HELP));
         commands = new DesktopMenuActions(mainMenuFactory, settingsStore, knownHosts, mcpSessionRegistry,
                 new DesktopMenuActions.Desktop() {
+            @Override public DesktopSafetyNets safetyNets() { return safetyNets; }
             @Override public void showPreferencesDialog(JFrame frame) { MainWindowFactory.this.showPreferencesDialog(frame); }
             @Override public void focusConnectionTree(JFrame frame) { navigation.focusConnectionTree(frame); }
             @Override public ConnectionOrganizationDesktop organizationDesktop() { return connections.organizationDesktop(); }
@@ -546,6 +563,7 @@ public final class MainWindowFactory {
             @Override public void status(ActiveSessionNode session) { controls.updateStatus(session); }
             @Override public void statusText(String text) { statusBarPanel.setStatusText(text); }
             @Override public void refreshActions() { refreshActionState(); }
+            @Override public boolean safetyNetRunning(ActiveSessionNode session) { return safetyNets.watching(session); }
             @Override public void installTools(ActiveSessionNode session) {
                 controls.installSessionTools(session);
                 if (Platform.isWindows()) displayAppearance.track(session);

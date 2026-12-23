@@ -64,6 +64,8 @@ final class DesktopSessionLifecycle {
 
     interface Presentation {
         boolean acceptsSessions();
+        /** True while a lockout safety net of the session may still restore its server. */
+        default boolean safetyNetRunning(ActiveSessionNode session) { return false; }
         boolean canActivateDocked(boolean focus);
         boolean canLeaveEditor();
         Component localFocus();
@@ -221,7 +223,8 @@ final class DesktopSessionLifecycle {
     void requestDisconnect(Window owner, ActiveSessionNode session) {
         if (!workspace.contains(session) || !session.coordinator().canDisconnect()) return;
         String question = "Disconnect " + session.displayLabel() + "?\n"
-                + "The remote shell will end, and programs running in it may stop.";
+                + "The remote shell will end, and programs running in it may stop."
+                + countdownNotice(presentation.safetyNetRunning(session));
         if (!ResizableOptionPane.confirm(owner, question, "Disconnect Session", "Disconnect", JOptionPane.WARNING_MESSAGE)) {
             log.debug("Disconnect SSH session prompt declined sessionId={} title={}", session.id(), session.title());
             return;
@@ -240,8 +243,10 @@ final class DesktopSessionLifecycle {
     CompletionStage<Void> retire(ActiveSessionNode session) { return workspace.retire(session); }
 
     private boolean confirmClose(Window owner, ActiveSessionNode session) {
-        if (session.coordinator().hasPendingCleanup() || session.pendingConnection()) {
-            boolean confirmed = ResizableOptionPane.confirm(owner, "Close active session " + session.displayLabel() + "?",
+        boolean countdown = presentation.safetyNetRunning(session);
+        if (session.coordinator().hasPendingCleanup() || session.pendingConnection() || countdown) {
+            boolean confirmed = ResizableOptionPane.confirm(owner,
+                    "Close active session " + session.displayLabel() + "?" + countdownNotice(countdown),
                     "Close Session", "Close Session", JOptionPane.WARNING_MESSAGE);
             if (!confirmed) {
                 log.debug("Close active SSH session prompt declined sessionId={} title={}", session.id(), session.title());
@@ -250,6 +255,10 @@ final class DesktopSessionLifecycle {
             log.info("Close active SSH session confirmed sessionId={} title={}", session.id(), session.title());
         }
         return true;
+    }
+
+    private static String countdownNotice(boolean running) {
+        return running ? "\nA lockout safety net is still counting down on the server. This does not stop it." : "";
     }
 
     private void retirementStarted(ActiveSessionNode session) {

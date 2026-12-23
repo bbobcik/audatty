@@ -39,6 +39,7 @@ Each wishlist item has a stable unique code.
 | `SSH-WL-016` | “What Changed Since Last Time?”                      |
 | `SSH-WL-018` | First-Class Containers and Kubernetes Hops           |
 | `SSH-WL-020` | Integrated Latency, Packet Loss, and Terminal Health |
+| `SSH-WL-021` | Lockout Safety Net                                   |
 
 ### TERM-WL
 
@@ -1331,6 +1332,26 @@ As a user, I want the client to detect a dead connection and offer reconnection.
 * Client can show per-tunnel activity.
 * Terminal renderer exposes at least basic queue/repaint diagnostics.
 * Health panel can distinguish connection-level and rendering-level symptoms.
+
+---
+
+## SSH-WL-021: Lockout Safety Net
+
+### Intent
+
+Let an operator change the SSH server or the firewall of a remote host without losing access to it.
+
+### Requirements
+
+* The server restores its saved state unless a new login confirms the change in time.
+* Nothing is shown as armed or kept unless a new login read it from the server.
+* A new login accepts only the host key that the session verified.
+* The command that starts the safety net is reviewed and passes paste inspection.
+
+### Status
+
+The SSH server is covered, see [ADR 0033](adr/0033-lockout-safety-net.md).
+Sessions over a reviewed route and the firewall managers are not covered yet.
 
 ---
 

@@ -268,6 +268,36 @@
           ]
         },
         {
+          "id": "trust.safety-net",
+          "title": "Change SSH settings without locking yourself out",
+          "type": "task",
+          "keywords": [
+            "lockout",
+            "safety net",
+            "sshd_config",
+            "restore",
+            "rollback",
+            "change ssh port"
+          ],
+          "surfaces": [
+            "session.safety-net",
+            "problem.GUARD_LOGIN_FAILED",
+            "problem.GUARD_NOT_FOUND",
+            "problem.GUARD_ALREADY_ACTIVE",
+            "problem.GUARD_UNSUPPORTED",
+            "problem.GUARD_BASELINE_INVALID",
+            "problem.GUARD_TOO_LATE",
+            "problem.GUARD_RESTORE_FAILED",
+            "problem.GUARD_INTERRUPTED",
+            "problem.SAFETY_NET_NOT_CONNECTED",
+            "problem.SAFETY_NET_ROUTE_UNSUPPORTED",
+            "problem.SAFETY_NET_ACCOUNT_UNSUPPORTED",
+            "problem.SAFETY_NET_SESSION_CHANGED",
+            "problem.SAFETY_NET_TARGET_CHANGED",
+            "problem.SAFETY_NET_NO_PROFILE"
+          ]
+        },
+        {
           "id": "trust.key-enrollment",
           "title": "Enroll an SSH key",
           "type": "task",

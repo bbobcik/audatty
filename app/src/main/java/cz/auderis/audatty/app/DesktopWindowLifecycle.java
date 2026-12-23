@@ -43,6 +43,8 @@ final class DesktopWindowLifecycle {
         void retireSession(ActiveSessionNode session);
         void persistMainWindowLayout(ApplicationSettings settings);
         void refreshActionState();
+        /** True while a lockout safety net may still restore a server. */
+        default boolean safetyNetRunning() { return false; }
     }
 
     private final JFrame frame;
@@ -71,6 +73,7 @@ final class DesktopWindowLifecycle {
                         || desktop.sessions().hasPendingRetirements()
                         || namedForwarding.hasActiveTunnels()
                         || desktop.transfers().hasPendingWork()
+                        || desktop.safetyNetRunning()
                         || sftpTransferService.hasActiveOperations(),
                 () -> confirmApplicationExit(frame),
                 () -> beginShutdown(frame),
@@ -118,7 +121,9 @@ final class DesktopWindowLifecycle {
     private boolean confirmApplicationExit(JFrame frame) {
         Object[] choices = { "Exit Audatty", "Keep Open" };
         return ResizableOptionPane.showOptionDialog(frame,
-                "Audatty has open or closing sessions, tunnels, or SFTP operations. Close them and exit?",
+                "Audatty has open or closing sessions, tunnels, or SFTP operations. Close them and exit?"
+                        + (desktop.safetyNetRunning()
+                        ? "\nA lockout safety net is still counting down on a server. Exiting does not stop it." : ""),
                 "Exit Audatty", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                 null, choices, choices[1]) == 0;
     }

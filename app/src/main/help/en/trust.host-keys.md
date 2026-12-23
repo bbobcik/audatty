@@ -47,3 +47,4 @@ If the file cannot be read, or has conflicting entries, Audatty blocks connectio
 - {topic:trouble.host-key}
 - {topic:start.first-connection}
 - {topic:conn.routes}
+- {topic:trust.safety-net}

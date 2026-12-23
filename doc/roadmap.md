@@ -11,6 +11,7 @@ It extends delivered capabilities rather than treating every portfolio item as a
 
 - ATY-24 upgraded Gradle to 9.9.1 and Corusco to 1.4.0, updated the SSH and cryptography libraries, and adopted Corusco change tracking in preferences and diagnostics.
 - ATY-25 delivered terminal keyboard handling, scrollback search, VT parsing and replies, bounded I/O and diagnostics, connection-attempt ownership, asynchronous shell shutdown, atomic settings replacement, and per-profile writer exclusion.
+- ATY-25 added the lockout safety net (`SSH-WL-021`): a server-side restore of the SSH server configuration that only a new login can confirm.
 - The JDK 25 acceptance workflow checks the Windows build and launcher, Swing behavior, all four Bash/Zsh SSH authentication cases, and real Vim, less, htop, and tmux sessions.
   Local Windows and Linux checks passed, and native Czech AltGr and hosted workflow execution remain open.
   Retain synthetic replay fixtures for compatibility regressions and use the sustained-output measurements to guide further painting work.

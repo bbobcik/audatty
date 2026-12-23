@@ -53,6 +53,7 @@ import javax.swing.tree.DefaultMutableTreeNode;
 /** Owns desktop action instances, keyboard reservation, menu installation, and action availability. */
 final class DesktopMenuActions {
     interface Desktop {
+        DesktopSafetyNets safetyNets();
         void showPreferencesDialog(JFrame frame);
         void focusConnectionTree(JFrame frame);
         ConnectionOrganizationDesktop organizationDesktop();
@@ -171,6 +172,7 @@ final class DesktopMenuActions {
     private Action sessionToolbarVisibilityAction;
     private Action serverSnippetsAction;
     private Action holdShellAction;
+    private Action safetyNetAction;
     private Action fitColumnsAction;
     private Action compactModeAction;
     private Action terminalFullScreenAction;
@@ -316,7 +318,7 @@ final class DesktopMenuActions {
                         detailedStatusVisibilityAction, compactModeAction, fitColumnsAction, manageWorkspaceAction,
                         saveWorkspaceAsAction, sessionToolbarVisibilityAction, terminalFullScreenAction, resetPositions),
                 new MainMenuFactory.SessionActions(sessionAttentionAction, sessionSettingsAction,
-                        action("Tunnel Overview…", () -> desktop.showTunnelOverview(frame))));
+                        action("Tunnel Overview…", () -> desktop.showTunnelOverview(frame)), safetyNetAction));
         refreshAttentionActions();
         return menuBar;
     }
@@ -369,6 +371,8 @@ final class DesktopMenuActions {
         serverSnippetsAction = action("Target Server Snippets…",
                 () -> desktop.selectedSession().ifPresent(session -> desktop.showServerSnippet(frame, session, ServerSnippets.Task.SHELL_INTEGRATION)));
         holdShellAction = action("Hold Shell", () -> desktop.selectedSession().ifPresent(session -> session.coordinator().holdShell()));
+        safetyNetAction = action("Lockout Safety Net…",
+                () -> desktop.selectedSession().ifPresent(session -> desktop.safetyNets().open(session)));
         sessionDiagnosticsAction = action("Session Inspector", () -> desktop.showSessionDiagnostics(frame));
         incidentEvidenceAction = action("Export Incident Evidence…", () -> desktop.showIncidentEvidence(frame));
         presentationModeAction = action("Presentation Mode", desktop::togglePresentationMode);
@@ -489,7 +493,7 @@ final class DesktopMenuActions {
                         sessionDiagnosticsAction, incidentEvidenceAction, specialKeyModeAction, presentationModeAction, addGroupAction,
                         addServerAction, duplicateNodeAction, moveUpAction, moveDownAction, deleteNodeAction,
                         liveCommunicationAction, openProfileAction, editProfileAction, sftpAction, removeProfileAction, detachSessionAction,
-                        serverSnippetsAction, holdShellAction)) {
+                        serverSnippetsAction, holdShellAction, safetyNetAction)) {
                     action.setEnabled(false);
                 }
                 refreshConnectionEditingActions();
@@ -527,6 +531,7 @@ final class DesktopMenuActions {
         inputSequencesAction.setEnabled(hasSelectedSession);
         serverSnippetsAction.setEnabled(selectedSession.map(session -> session.coordinator().captureInputTarget().getAsBoolean())
                 .orElse(false));
+        safetyNetAction.setEnabled(selectedSession.map(desktop.safetyNets()::available).orElse(false));
         holdShellAction.setEnabled(selectedSession.map(session -> session.coordinator().canHoldShell()).orElse(false));
         sessionDiagnosticsAction.setEnabled(hasSelectedSession);
         incidentEvidenceAction.setEnabled(hasSelectedSession);
@@ -684,6 +689,8 @@ final class DesktopMenuActions {
             notify.setEnabled(desktop.canArmAttention(session));
             notify.putValue(Action.SELECTED_KEY, session.coordinator().attentionWatch().armed());
         });
+        var safetyNet = workspaceAction("Lockout Safety Net…", () -> desktop.safetyNets().open(session));
+        window.addSessionAction(safetyNet, () -> safetyNet.setEnabled(desktop.safetyNets().available(session)));
         window.addSessionAction(workspaceAction("Session Settings…", () -> desktop.showSessionSettings(session)));
         window.separateSessionActions();
         var overview = workspaceAction("Session Overview…", () -> desktop.interaction().showSessionOverview(desktop.mainFrame()));

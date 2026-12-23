@@ -63,7 +63,8 @@ class MainMenuFactoryTest {
                         action("Status bar"), action("Compact Mode"), action("Fit 80 Columns"),
                         action("Manage Workspaces"), action("Save Workspace As"), action("Session Toolbar"), null,
                         action("Reset Window Positions")),
-                new MainMenuFactory.SessionActions(action("Notify Me"), action("Session Settings"), action("Tunnel Overview")));
+                new MainMenuFactory.SessionActions(action("Notify Me"), action("Session Settings"), action("Tunnel Overview"),
+                        action("Lockout Safety Net")));
 
         // Then
         assertThat(java.util.stream.IntStream.range(0, menuBar.getMenuCount())
@@ -82,7 +83,7 @@ class MainMenuFactoryTest {
                         Copy Shell Timeout to Tagged Profiles, Detect Platform], File Inventory
                         Reconnect, Disconnect, Separate Window, Close Session | Copy, Paste, Selection[] \
                         | Find in Terminal, Command History, Capture Terminal, Find Across Sessions \
-                        | Command Editor, Input Sequences, Open SFTP, Shell[Hold Shell, Special Keys, Target Server Snippets] \
+                        | Command Editor, Input Sequences, Open SFTP, Lockout Safety Net, Shell[Hold Shell, Special Keys, Target Server Snippets] \
                         | Session Inspector, Notify Me, Session Settings
                         Session Overview, Focus Connection Tree | Presentation Mode, Presentation Keystrokes[], Compact Mode, Fit 80 Columns \
                         | Connections panel, Status bar, Session Toolbar | Reset Window Positions

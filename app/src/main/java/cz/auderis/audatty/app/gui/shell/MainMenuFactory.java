@@ -21,7 +21,7 @@ public final class MainMenuFactory {
     public record WorkspaceActions(Action overview, Action connections, Action statusBar,
                                    Action compact, Action fitColumns, Action manageProfiles, Action saveAs, Action sessionToolbar,
                                    Action terminalFullScreen, Action resetPositions) { }
-    public record SessionActions(Action notifyMe, Action settings, Action tunnelOverview) { }
+    public record SessionActions(Action notifyMe, Action settings, Action tunnelOverview, Action safetyNet) { }
 
     @Inject
     public MainMenuFactory() {
@@ -132,6 +132,7 @@ public final class MainMenuFactory {
         identify(sessionActions.notifyMe(), "session.notify");
         identify(sessionActions.settings(), "session.settings");
         identify(sessionActions.tunnelOverview(), "tunnels.overview");
+        identify(sessionActions.safetyNet(), "session.safety-net");
         identify(workspace.overview(), "session.overview");
         identify(workspace.terminalFullScreen(), "view.full-screen");
         identify(actions.presentationMode(), "view.presentation");
@@ -178,7 +179,7 @@ public final class MainMenuFactory {
         session.addSeparator();
         addItems(session, findAction, commandHistoryAction, captureAction, searchSessionsAction);
         session.addSeparator();
-        addItems(session, actions.commandEditor(), actions.inputSequences(), actions.sftp());
+        addItems(session, actions.commandEditor(), actions.inputSequences(), actions.sftp(), sessionActions.safetyNet());
         var shell = menu("Shell", holdShell);
         MenuCommands.identify(shell, "shell.menu");
         shell.add(new JCheckBoxMenuItem(actions.specialKeyMode()));

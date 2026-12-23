@@ -44,6 +44,7 @@ public final class SessionTerminalView extends JPanel {
         }
     };
     private final JLabel environment = new JLabel();
+    private final JLabel safetyNet = new JLabel();
     private final JLabel timeout = new JLabel();
     private final JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     private final JPanel header;
@@ -113,6 +114,10 @@ public final class SessionTerminalView extends JPanel {
         label.setFont(label.getFont().deriveFont(Font.BOLD));
         label.setMinimumSize(new Dimension(0, 0));
         header.add(environment);
+        safetyNet.putClientProperty("html.disable", true);
+        safetyNet.setFont(safetyNet.getFont().deriveFont(java.awt.Font.BOLD));
+        safetyNet.setVisible(false);
+        header.add(safetyNet);
         header.add(label);
         header.add(unavailable);
         unavailable.setVisible(false);
@@ -314,7 +319,8 @@ public final class SessionTerminalView extends JPanel {
     }
 
     private int identityInset() {
-        return environment.isVisible() ? environment.getPreferredSize().width + HEADER_GAP : 0;
+        int inset = environment.isVisible() ? environment.getPreferredSize().width + HEADER_GAP : 0;
+        return inset + (safetyNet.isVisible() ? safetyNet.getPreferredSize().width + HEADER_GAP : 0);
     }
 
     private int toolsHeight() {
@@ -363,8 +369,14 @@ public final class SessionTerminalView extends JPanel {
         if (tools.isVisible()) right = placeTrailing(tools, right, insets.left, insets.top, height);
         if (timeout.isVisible()) right = placeTrailing(timeout, right, insets.left, insets.top, height);
         int titleStart = Math.min(right, insets.left + identityInset());
+        int badges = Math.max(0, titleStart - insets.left - HEADER_GAP);
+        if (safetyNet.isVisible()) {
+            int badge = Math.min(safetyNet.getPreferredSize().width, badges);
+            safetyNet.setBounds(insets.left + badges - badge, insets.top, badge, height);
+            badges = Math.max(0, badges - badge - HEADER_GAP);
+        }
         if (environment.isVisible()) {
-            environment.setBounds(insets.left, insets.top, Math.max(0, titleStart - insets.left - HEADER_GAP), height);
+            environment.setBounds(insets.left, insets.top, badges, height);
         }
         if (width > 0) label.setText(caption.fit(label.getFontMetrics(label.getFont()), right - titleStart));
         label.setBounds(titleStart, insets.top, right - titleStart, height);
@@ -376,6 +388,21 @@ public final class SessionTerminalView extends JPanel {
         int childHeight = Math.min(preferred.height, height);
         child.setBounds(right - width, y + (height - childHeight) / 2, width, childHeight);
         return Math.max(left, right - width - HEADER_GAP);
+    }
+
+    /**
+     * Shows the countdown of a lockout safety net beside the environment, or hides it when the text is empty.
+     *
+     * @return true when the badge appeared or disappeared
+     */
+    public boolean setSafetyNet(String text) {
+        boolean shown = !text.isEmpty();
+        boolean switched = shown != safetyNet.isVisible();
+        if (!switched && text.equals(safetyNet.getText())) return false;
+        safetyNet.setText(text);
+        safetyNet.setVisible(shown);
+        refreshToolbarLayout();
+        return switched;
     }
 
     public void setAppearance(SessionAppearance appearance) {
