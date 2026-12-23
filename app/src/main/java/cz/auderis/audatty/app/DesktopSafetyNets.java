@@ -146,7 +146,7 @@ final class DesktopSafetyNets {
             problem(owner, "SAFETY_NET_NO_PROFILE", "Save the connection as a profile, so that new logins can use its sign-in.");
             return;
         }
-        var setup = SafetyNetDialog.setup(owner, origin.target(), List.of(SafetyNetCommand.Kind.SSH_SERVER),
+        var setup = SafetyNetDialog.setup(owner, origin.target(), List.of(SafetyNetCommand.Kind.values()),
                 origin.account().equals("root")).orElse(null);
         if (setup == null || !desktop.isOpen(session)) return;
         if (setup.findRunning()) {
@@ -168,12 +168,12 @@ final class DesktopSafetyNets {
         }
         var lines = new ArrayList<String>();
         lines.add("Server: " + origin.target());
-        lines.add("Saved on the server: sshd_config and the folder sshd_config.d.");
+        lines.add("Saved on the server: " + setup.kind().saved() + ".");
         lines.add("Without Keep Change within " + setup.countdown().toMinutes()
-                + " minutes, the server puts them back and restarts the SSH server.");
+                + " minutes, the server " + setup.kind().restore() + ".");
         setup.portAfter().ifPresent(port -> lines.add("Test Login and Keep Change sign in on port " + port + "."));
         lines.add("The command must run in a shell on this server, not after a nested ssh or in a container.");
-        lines.add("Read the terminal after sending. It names files that the safety net does not protect.");
+        lines.add("Read the terminal after sending. It names what the safety net does not protect.");
         lines.add("To restore by hand, also on the console, write down: " + command.restoreByHand());
         if (!SafetyNetDialog.review(owner, lines, command.text())) return;
         if (!desktop.isOpen(session) || !current.getAsBoolean()) {

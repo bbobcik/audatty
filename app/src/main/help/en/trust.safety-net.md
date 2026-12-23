@@ -1,10 +1,10 @@
-# Change SSH settings without locking yourself out
+# Change SSH or firewall settings without locking yourself out
 
-The lockout safety net lets the server undo a change to its SSH server when you cannot confirm it in time.
+The lockout safety net lets the server undo a change to its SSH server or firewall when you cannot confirm it in time.
 
 ## When to use it
 
-Use it before you change `sshd_config`, the SSH port or the allowed accounts on a server that you reach only over SSH.
+Use it before you change `sshd_config`, the SSH port, the allowed accounts or the firewall rules on a server that you reach only over SSH.
 
 ## Before you start
 
@@ -18,7 +18,8 @@ You need:
 ## Steps
 
 1. Choose {menu:session.safety-net}.
-2. Choose how long the server waits, and enter the SSH port after the change if you are going to change it.
+2. Choose what to protect and how long the server waits.
+   For the SSH server, enter the port after the change if you are going to change it.
 3. Read the review, and write down the command that restores by hand.
 4. Select **Send to Terminal**, and enter your password when `sudo` or `doas` asks.
 5. Wait until the window shows **Armed**.
@@ -36,7 +37,12 @@ One server runs only one safety net at a time.
 
 ## Result
 
-Without **Keep Change**, the server puts the saved files back and restarts the SSH server when the time is up.
+Without **Keep Change**, the server puts back what it saved when the time is up.
+
+| Protect | Saved | Restore |
+| --- | --- | --- |
+| SSH server | `sshd_config` and `sshd_config.d` | The files, then a restart of the SSH server |
+| nftables | The loaded ruleset and its configuration files | The files, then the ruleset in one step |
 A successful test alone never keeps a change.
 
 The window shows one of these states, and the badge beside the environment shows the time left:
@@ -66,8 +72,11 @@ Audatty remembers the key file paths until the countdown ends, and keeps no pass
 - **The server cannot restore.** A full disk, a crash or a read-only file system can prevent it, and a restart ends the countdown.
   The saved files and the restore command stay on the server.
 - **The countdown is killed on OpenRC.** Nothing starts it again.
-- **A change stays after a restore.** Only `sshd_config` and the folder `sshd_config.d` are saved.
-  After you send the command, read the terminal: it names included files and socket settings that are not protected.
+- **A change stays after a restore.** Only what the table above names is saved.
+  After you send the command, read the terminal: it names what is not protected.
+- **The command refuses nftables.** Rules that only the older iptables tools manage, and rules with iptables extensions, cannot be restored.
+- **Docker, fail2ban or Kubernetes rules are gone after a restore.** A restore of nftables removes the rules that these programs added after the start.
+  Restart the program to add them again.
 
 ## Related topics
 

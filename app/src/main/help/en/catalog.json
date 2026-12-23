@@ -269,12 +269,14 @@
         },
         {
           "id": "trust.safety-net",
-          "title": "Change SSH settings without locking yourself out",
+          "title": "Change SSH or firewall settings without locking yourself out",
           "type": "task",
           "keywords": [
             "lockout",
             "safety net",
             "sshd_config",
+            "firewall",
+            "nftables",
             "restore",
             "rollback",
             "change ssh port"

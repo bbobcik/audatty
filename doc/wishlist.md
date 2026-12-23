@@ -1350,8 +1350,8 @@ Let an operator change the SSH server or the firewall of a remote host without l
 
 ### Status
 
-The SSH server is covered, see [ADR 0033](adr/0033-lockout-safety-net.md).
-The firewall managers are not covered yet.
+The SSH server and nftables are covered, see [ADR 0033](adr/0033-lockout-safety-net.md).
+ufw and firewalld are not covered yet.
 
 ---
 

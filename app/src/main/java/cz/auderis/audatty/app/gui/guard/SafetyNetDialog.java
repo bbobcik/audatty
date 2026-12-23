@@ -63,6 +63,7 @@ public final class SafetyNetDialog {
         var countdown = new JComboBox<>(new Minutes[]{new Minutes(5), new Minutes(10), new Minutes(15), new Minutes(30)});
         countdown.setSelectedIndex(1);
         var port = new JTextField(6);
+        kind.addActionListener(event -> port.setEnabled(kind.getSelectedItem() == SafetyNetCommand.Kind.SSH_SERVER));
         var elevation = new JComboBox<>(SafetyNetCommand.Elevation.values());
         elevation.setSelectedItem(root ? SafetyNetCommand.Elevation.ROOT : SafetyNetCommand.Elevation.SUDO);
         var panel = new JPanel(new MigLayout("insets 0, fillx, wrap 2", "[][grow]"));
@@ -71,14 +72,14 @@ public final class SafetyNetDialog {
         add(panel, "Protect:", kind);
         add(panel, "Restore after:", countdown);
         add(panel, "SSH port after the change:", port);
-        panel.add(plain("Leave the port empty when it does not change."), "skip");
+        panel.add(plain("For the SSH server only. Leave it empty when the port does not change."), "skip");
         add(panel, "Run as root with:", elevation);
         while (true) {
             Object[] actions = {"Review…", "Find Running…", "Cancel"};
             int answer = ResizableOptionPane.showOptionDialog(owner, HelpSurfaces.withHelp(panel, SURFACE), TITLE,
                     JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, actions, actions[0]);
             if (answer != 0 && answer != 1) return Optional.empty();
-            var entered = port.getText().strip();
+            var entered = port.isEnabled() ? port.getText().strip() : "";
             var after = OptionalInt.empty();
             if (!entered.isEmpty()) {
                 if (!entered.matches("\\d{1,5}") || Integer.parseInt(entered) < 1 || Integer.parseInt(entered) > 65_535) {

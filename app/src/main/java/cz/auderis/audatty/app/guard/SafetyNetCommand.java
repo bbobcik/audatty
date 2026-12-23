@@ -35,17 +35,31 @@ public record SafetyNetCommand(String id, String text, String restoreByHand) {
     }
 
     public enum Kind {
-        SSH_SERVER("ssh", "ssh-server.sh", "SSH server");
+        SSH_SERVER("ssh", "ssh-server.sh", "SSH server", "sshd_config and the folder sshd_config.d",
+                "puts them back and restarts the SSH server"),
+        NFTABLES("nft", "firewall-nftables.sh", "Firewall: nftables",
+                "the loaded nftables ruleset and its configuration files",
+                "puts the files back and replaces the ruleset in one step");
 
         private final String code;
         private final String script;
         private final String label;
+        private final String saved;
+        private final String restore;
 
-        Kind(String code, String script, String label) {
+        Kind(String code, String script, String label, String saved, String restore) {
             this.code = code;
             this.script = script;
             this.label = label;
+            this.saved = saved;
+            this.restore = restore;
         }
+
+        /** What the server saves, as the review states it. */
+        public String saved() { return saved; }
+
+        /** What the server does with it, as the review states it. */
+        public String restore() { return restore; }
 
         /** The kind of change, as the server and the logs name it. */
         public String code() { return code; }

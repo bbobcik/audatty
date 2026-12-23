@@ -224,6 +224,108 @@ class LockoutGuardIT {
         }
     }
 
+    /**
+     * A firewall manager and the commands that change it.
+     * The state holds the loaded rules and the saved files, so a restore must bring back both.
+     */
+    enum Firewall {
+        NFTABLES("nft", "firewall-nftables.sh", List.of(Server.ALPINE_OPENRC, Server.ALMALINUX_SYSTEMD),
+                "nft add table inet base && nft add chain inet base in '{ type filter hook input priority 0; }'"
+                        + " && nft add rule inet base in tcp dport 22 accept",
+                "nft insert rule inet base in tcp dport 22 drop",
+                "printf '%s\\n' 'table inet on {' 'chain in { type filter hook input priority 0; policy drop;"
+                        + " ct state established,related accept; }' '}' > /etc/nftables.conf && nft -f /etc/nftables.conf",
+                "nft add rule inet base in tcp dport 8080 accept", "dport 8080",
+                "iptables -A INPUT -m recent --name audatty --set -j ACCEPT",
+                "nft list ruleset; cat /etc/nftables.conf 2>/dev/null || true",
+                "nft flush ruleset; rm -f /etc/nftables.conf");
+
+        private final String kind;
+        private final String script;
+        private final List<Server> servers;
+        private final String active;
+        private final String block;
+        private final String turnOn;
+        private final String add;
+        private final String added;
+        private final String unloadable;
+        private final String state;
+        private final String reset;
+
+        Firewall(String kind, String script, List<Server> servers, String active, String block, String turnOn,
+                 String add, String added, String unloadable, String state, String reset) {
+            this.kind = kind;
+            this.script = script;
+            this.servers = servers;
+            this.active = active;
+            this.block = block;
+            this.turnOn = turnOn;
+            this.add = add;
+            this.added = added;
+            this.unloadable = unloadable;
+            this.state = state;
+            this.reset = reset;
+        }
+
+        private String path() {
+            return "/opt/audatty-guard-" + kind + ".sh";
+        }
+    }
+
+    enum Rules { BLOCK_NEW_LOGINS, TURNED_ON_WITHOUT_SSH, ADDED_AND_CONFIRMED, CURRENT_NOT_LOADABLE }
+
+    static Stream<Arguments> firewalls() {
+        return EnumSet.allOf(Firewall.class).stream().flatMap(firewall -> firewall.servers.stream().flatMap(server ->
+                EnumSet.allOf(Rules.class).stream().map(rules -> Arguments.of(firewall, server, rules))));
+    }
+
+    @ParameterizedTest(name = "{0} {1} {2}")
+    @MethodSource("firewalls")
+    void shouldRestoreTheFirewallUnlessConfirmed(Firewall firewall, Server kind, Rules rules) throws Exception {
+        var server = server(kind);
+        reset(server, kind);
+        server.copyFileToContainer(Transferable.of(script(firewall.script).getBytes(StandardCharsets.UTF_8), 0644),
+                firewall.path());
+        shell(server, firewall.reset);
+        var id = newId();
+        var arm = "sudo sh " + firewall.path() + " arm " + id + " " + firewall.kind + " " + COUNTDOWN + " " + ACCOUNT;
+        try (var existing = login(server, 22)) {
+            if (rules == Rules.CURRENT_NOT_LOADABLE) {
+                shell(server, firewall.unloadable);
+                var refused = exec(existing, arm);
+
+                assertThat(refused.exit()).as(refused.output()).isNotZero();
+                assertThat(refused.output()).contains("GUARD_BASELINE_INVALID");
+                assertThat(shell(server, "ls " + BASE + "/" + id)).isEqualTo("status\n");
+                return;
+            }
+            if (rules != Rules.TURNED_ON_WITHOUT_SSH) shell(server, firewall.active);
+            var before = shell(server, firewall.state);
+            var armed = exec(existing, arm);
+            assertThat(armed.exit()).as(armed.output()).isZero();
+            assertThat(status(server, id)).contains(";armed;-;" + firewall.kind + ";");
+
+            if (rules == Rules.ADDED_AND_CONFIRMED) {
+                shell(server, firewall.add);
+                try (var fresh = login(server, 22)) {
+                    var link = BASE + "/" + id + "/link/";
+                    assertThat(exec(fresh, "mv -T " + link + "pending " + link + "kept").exit()).isZero();
+                }
+                Thread.sleep(Duration.ofSeconds(COUNTDOWN + 2));
+                assertThat(status(server, id)).contains(";kept;");
+                assertThat(shell(server, firewall.state)).contains(firewall.added);
+            } else {
+                shell(server, rules == Rules.BLOCK_NEW_LOGINS ? firewall.block : firewall.turnOn);
+                assertThat(canLogin(server, 22)).isFalse();
+                awaitStatus(server, id, "restored");
+                awaitLogin(server, 22);
+                assertThat(shell(server, firewall.state)).isEqualTo(before);
+            }
+        } finally {
+            shell(server, firewall.reset);
+        }
+    }
+
     enum OverBastion { READ_AND_KEEP, MISSED_DEADLINE, CHANGED_BASTION_KEY }
 
     @ParameterizedTest
@@ -339,10 +441,10 @@ class LockoutGuardIT {
         return HexFormat.of().formatHex(bytes);
     }
 
-    private static String script() throws IOException {
+    private static String script(String kind) throws IOException {
         var folder = Path.of(System.getProperty("audatty.guard.scripts"));
         var script = new StringBuilder();
-        for (var part : List.of("restore-common.sh", "ssh-server.sh", "runner.sh", "arm.sh")) {
+        for (var part : List.of("restore-common.sh", kind, "runner.sh", "arm.sh")) {
             script.append(Files.readString(folder.resolve(part)).replace("\r\n", "\n"));
         }
         return script.toString();
@@ -355,6 +457,9 @@ class LockoutGuardIT {
         var container = new GenericContainer<>(image(kind)).withExposedPorts(22, 2222)
                 .withNetwork(NETWORK).withNetworkAliases(alias(kind))
                 .waitingFor(org.testcontainers.containers.wait.strategy.Wait.forSuccessfulCommand("true"));
+        // Firewall rules apply to the network of the container only, never to the host.
+        container.withCreateContainerCmdModifier(command -> command.getHostConfig()
+                .withCapAdd(com.github.dockerjava.api.model.Capability.NET_ADMIN));
         if (kind == Server.ALPINE_OPENRC) {
             // Stopped daemons must be reaped, or OpenRC waits for them in vain.
             container.withCreateContainerCmdModifier(command -> command.getHostConfig().withInit(true));
@@ -365,7 +470,7 @@ class LockoutGuardIT {
                             .withSecurityOpts(List.of("writable-cgroups=true")));
         }
         container.start();
-        container.copyFileToContainer(Transferable.of(script().getBytes(StandardCharsets.UTF_8), 0644), SCRIPT);
+        container.copyFileToContainer(Transferable.of(script("ssh-server.sh").getBytes(StandardCharsets.UTF_8), 0644), SCRIPT);
         awaitLogin(container, 22);
         shell(container, "mkdir -p /root/baseline && cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.d /root/baseline/");
         SERVERS.put(kind, container);
@@ -379,14 +484,14 @@ class LockoutGuardIT {
                 .withDockerfileFromBuilder(builder -> {
                     switch (kind) {
                         case ALPINE_OPENRC -> builder.from("alpine:3.20")
-                                .run("apk add --no-cache openssh-server openrc sudo")
+                                .run("apk add --no-cache openssh-server openrc sudo nftables iptables")
                                 .run("adduser -D -s /bin/sh ops" + sudo
                                         + " && sed -i 's/#rc_sys=\"\"/rc_sys=\"docker\"/' /etc/rc.conf"
                                         + " && sed -i '$a PasswordAuthentication yes' /etc/ssh/sshd_config")
                                 .cmd("sh", "-c", "mkdir -p /run/openrc && touch /run/openrc/softlevel"
                                         + " && openrc default && rc-service sshd start; exec sleep infinity");
                         case ALMALINUX_SYSTEMD -> builder.from("almalinux:9")
-                                .run("dnf install -y openssh-server sudo findutils && dnf clean all")
+                                .run("dnf install -y openssh-server sudo findutils nftables iptables-nft && dnf clean all")
                                 .run("useradd -m -s /bin/sh ops" + sudo + " && systemctl enable sshd")
                                 .cmd("/lib/systemd/systemd", "--system");
                         case UBUNTU_SOCKET -> builder.from("ubuntu:24.04")
