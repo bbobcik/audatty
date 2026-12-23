@@ -25,29 +25,11 @@ jobs:
           if ($hash -ne '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8') {
             throw 'Unexpected Gradle wrapper JAR checksum'
           }
-      - name: Prepare private Windows test directory
+      - name: Build and install
         shell: pwsh
         run: |
-          # Key enrollment and credential migration require owner-only access.
-          # Use a full path so the SFTP tests see the same directory after canonicalization.
-          $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
-          $acl = [Security.AccessControl.DirectorySecurity]::new()
-          $acl.SetAccessRuleProtection($true, $false)
-          $acl.SetOwner($user)
-          $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-            $user, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
-          $dir = [IO.DirectoryInfo]::new((Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())))
-          [IO.FileSystemAclExtensions]::Create($dir, $acl)
-          $probe = New-Item -ItemType File -Path (Join-Path $dir.FullName 'access-check')
-          $access = Get-Acl -LiteralPath $probe.FullName
-          $owned = $access.GetOwner([Security.Principal.SecurityIdentifier]) -eq $user
-          $private = $access.Access.Count -eq 1 -and $access.Access[0].IdentityReference.Translate(
-            [Security.Principal.SecurityIdentifier]) -eq $user
-          Write-Host "Test file owned by runner=$owned owner-only ACL=$private"
-          "TMP=$($dir.FullName)" >> $env:GITHUB_ENV
-          "TEMP=$($dir.FullName)" >> $env:GITHUB_ENV
-      - name: Build and install
-        run: .\gradlew.bat build :app:installDist :app:swingAcceptanceTest :support:test-utils:architectureTest
+          .\.github\scripts\windows-test-environment.ps1
+          .\gradlew.bat --no-daemon build :app:installDist :app:swingAcceptanceTest :support:test-utils:architectureTest
       - name: Smoke test with fresh profile
         shell: pwsh
         run: |
