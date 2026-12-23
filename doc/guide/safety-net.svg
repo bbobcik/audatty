@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="238" viewBox="0 0 1080 238">
+  <title>Two outcomes of the server countdown</title>
+  <rect width="1080" height="238" rx="20" fill="#f2f6fb"/>
+  <g fill="none" stroke="#6882a5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M193 103H300m-12-10 12 10-12 10M460 103h57q30 0 30-28t32-28h70m-12-10 12 10-12 10M517 103q30 0 30 39t32 39h70m-12-10 12 10-12 10"/>
+    <g fill="#192441" stroke="#192441">
+      <rect x="79" y="63" width="88" height="80" rx="10"/>
+      <circle cx="380" cy="103" r="44"/>
+    </g>
+    <path d="M95 88h56m-56 30h56M380 74v29l19 11" stroke="#89e8da" stroke-width="7"/>
+    <path d="M367 47h26m-13 0v9m35 9 8-8" stroke="#192441" stroke-width="7"/>
+    <circle cx="698" cy="47" r="27" fill="#96ead7" stroke="none"/>
+    <path d="M685 47l9 9 17-19" stroke="#114f4b" stroke-width="5"/>
+    <circle cx="698" cy="181" r="27" fill="#ffda94" stroke="none"/>
+    <path d="M686 174a14 14 0 1 1-1 13m0-23v12h12" stroke="#734119"/>
+  </g>
+  <g font-family="Segoe UI, sans-serif" font-size="24" fill="#192441" font-weight="600">
+    <text x="123" y="187" text-anchor="middle">Save settings</text>
+    <text x="380" y="187" text-anchor="middle">Start timer</text>
+    <text x="747" y="43">You select Keep Change</text>
+    <text x="747" y="177">Time runs out</text>
+    <g font-size="22" font-weight="400">
+      <text x="747" y="73">New settings stay in place</text>
+      <text x="747" y="207">Server tries to restore settings</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="356" viewBox="0 0 1000 356" font-family="Segoe UI, sans-serif" fill="#192441">
+  <title>Only the selected terminal appears on the audience screen</title>
+  <rect width="1000" height="356" rx="20" fill="#f1f5fb"/>
+  <g font-size="24" font-weight="600" text-anchor="middle">
+    <text x="217" y="46">Your laptop</text>
+    <text x="734" y="46">Shared window</text>
+  </g>
+  <rect x="34" y="84" width="365" height="210" rx="13" fill="#253653"/>
+  <rect x="45" y="96" width="343" height="186" rx="6" fill="#fff"/>
+  <path d="M17 294h399v5q0 12-16 12H33q-16 0-16-12Z" fill="#8298b6"/>
+  <rect x="53" y="122" width="113" height="32" rx="5" fill="#a8ecdf"/>
+  <g font-size="16"><text x="64" y="144" font-weight="bold">Demo</text><text x="64" y="181">Staging</text><text x="64" y="218">Build host</text></g>
+  <rect x="174" y="106" width="204" height="166" rx="5" fill="#10182d"/>
+  <path d="M399 186h75m-13-13 13 13-13 13" fill="none" stroke="#228373" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M706 271h57v41h-57zM656 311h157v10H656z" fill="#8298b6"/>
+  <rect x="495" y="65" width="478" height="222" rx="14" fill="#253653"/>
+  <rect x="506" y="76" width="456" height="199" rx="6" fill="#10182d"/>
+  <g font-family="Consolas,monospace" fill="#82e3cf">
+    <text x="188" y="143" font-size="17">$ df -h /</text>
+    <text x="534" y="140" font-size="34">$ df -h /</text>
+  </g>
+  <g font-family="Consolas,monospace" fill="#f1f5fb" xml:space="preserve">
+    <text x="188" y="177" font-size="15">Size  Used  Avail</text>
+    <text x="188" y="201" font-size="15"> 80G   31G    46G</text>
+    <text x="534" y="198" font-size="30">Size  Used  Avail</text>
+    <text x="534" y="242" font-size="30"> 80G   31G    46G</text>
+  </g>
+</svg>

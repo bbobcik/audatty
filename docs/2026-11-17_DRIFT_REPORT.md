@@ -105,7 +105,7 @@ Current working-tree changes to SFTP, forwarding, and approval UI were inspected
 
 ## README.md and MCP capability coverage
 
-[Root MCP documentation](../README.md#mcp-endpoint) · [Component documentation](../doc/components/mcp/server.md) · [Coverage implementation](../app/src/main/java/cz/auderis/audatty/app/mcp/AppMcpCapabilityCoverageSource.java#L18)
+[Root MCP documentation](../DEVELOPMENT.md#mcp-endpoint) · [Component documentation](../doc/components/mcp/server.md) · [Coverage implementation](../app/src/main/java/cz/auderis/audatty/app/mcp/AppMcpCapabilityCoverageSource.java#L18)
 
 - The root README omits the evidence, staged follow-up, paired probe, watch, handoff, and development fixture tools.
   Its raw-content sentence needs to distinguish operator-reviewed excerpts from blanket screen or scrollback access.

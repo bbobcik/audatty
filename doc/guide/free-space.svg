@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="202" viewBox="0 0 900 202" font-family="Segoe UI, sans-serif" fill="#192441">
+  <title>Read the Avail column to see how much room is left</title>
+  <rect width="900" height="202" rx="20" fill="#f1f5fb"/>
+  <rect width="900" height="202" rx="20" fill="#10182d"/>
+  <rect x="434" y="76" width="91" height="99" rx="10" fill="#ffca78"/>
+  <g font-size="25" font-family="Consolas,monospace" fill="#f2f6ff" xml:space="preserve">
+    <text x="33" y="51" fill="#82e3cf">$ df -h /srv/backups</text>
+    <text x="33" y="113">Filesystem</text><text x="33" y="155">/dev/sdb1</text>
+    <text x="226" y="113">Size</text><text x="226" y="155">1.8T</text>
+    <text x="330" y="113">Used</text><text x="330" y="155">1.2T</text>
+    <text x="479" y="113" text-anchor="middle" fill="#10182d">Avail</text>
+    <text x="479" y="155" text-anchor="middle" fill="#10182d" font-weight="bold">560G</text>
+    <text x="555" y="113">Use%</text><text x="555" y="155"> 69%</text>
+    <text x="659" y="113">Mounted on</text><text x="659" y="155">/srv/backups</text>
+  </g>
+</svg>

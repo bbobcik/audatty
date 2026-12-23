@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="318" viewBox="0 0 1000 318" font-family="Segoe UI, sans-serif">
+  <title>One Recent errors command, three server-specific paths</title>
+  <desc>The Web tag makes the command available on all three profiles. Web test and Web 01 inherit log paths from groups. Web 02 overrides its path.</desc>
+  <rect width="1000" height="318" rx="22" fill="#f1f5fb"/>
+  <g fill="none" stroke="#7990af" stroke-width="3">
+    <path d="M247 159H314V61H354M314 159H354M314 159V257H354"/>
+    <path d="M346 53l8 8-8 8m0 82 8 8-8 8m0 82 8 8-8 8"/>
+    <circle cx="314" cy="159" r="5" fill="#7990af"/>
+  </g>
+  <rect x="25" y="95" width="241" height="128" rx="16" fill="#192441"/>
+  <path d="M49 126l9 7-9 7m15 0h9" fill="none" stroke="#82e3cf" stroke-width="4" stroke-linecap="round"/>
+  <text x="84" y="140" font-size="21" fill="#82e3cf">Web tag</text>
+  <text x="48" y="187" font-size="28" font-weight="600" fill="#ffffff">Recent errors</text>
+  <g fill="#fff" stroke="#cdd9e7" stroke-width="1.5">
+    <rect x="369" y="20" width="606" height="82" rx="14"/>
+    <rect x="369" y="118" width="606" height="82" rx="14"/>
+    <rect x="369" y="216" width="606" height="82" rx="14"/>
+  </g>
+  <g font-size="23" font-weight="600" fill="#192441">
+    <text x="395" y="69">Web test</text>
+    <text x="395" y="167">Web 01</text>
+    <text x="395" y="265">Web 02</text>
+  </g>
+  <g font-size="19" font-weight="600" fill="#17685f">
+    <text x="565" y="51">From Staging</text>
+    <text x="565" y="149">From Production</text>
+    <text x="565" y="247" fill="#935018">Profile override</text>
+  </g>
+  <g font-family="Consolas,monospace" font-size="23" fill="#192441">
+    <text x="565" y="80">/srv/test/error.log</text>
+    <text x="565" y="178">/var/log/web/error.log</text>
+    <text x="565" y="276">/opt/legacy/error.log</text>
+  </g>
+</svg>

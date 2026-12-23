@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="234" viewBox="0 0 1000 234" font-family="Segoe UI, sans-serif" fill="#192441">
+  <title>The browser reaches the remote app through an SSH connection</title>
+  <rect width="1000" height="234" rx="20" fill="#f1f5fb"/>
+  <rect x="25" y="27" width="355" height="180" rx="14" fill="#fff" stroke="#ccdaed"/>
+  <rect x="620" y="27" width="355" height="180" rx="14" fill="#142039"/>
+  <g text-anchor="middle" font-size="23">
+    <text x="202" y="74" font-weight="600">Laptop browser</text>
+    <text x="798" y="74" font-weight="600" fill="white">Remote web app</text>
+    <g font-family="Consolas,monospace" font-size="26">
+      <text x="202" y="129">127.0.0.1:<tspan fill="#147669" font-weight="bold">18080</tspan></text>
+      <text x="798" y="129" fill="white">127.0.0.1:<tspan fill="#82e3cf" font-weight="bold">8080</tspan></text>
+    </g>
+    <text x="202" y="176" font-size="19">Listen address</text>
+    <text x="798" y="176" fill="#b9c9e8" font-size="19">Destination address</text>
+    <text x="500" y="100" font-weight="600" fill="#17685f">SSH tunnel</text>
+  </g>
+  <path d="M380 121h220m-13-13 13 13-13 13" fill="none" stroke="#228373" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 278" width="1080" height="278">
+  <title>One workspace across three environments</title>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".35">
+      <stop stop-color="#11182f"/><stop offset="1" stop-color="#253c57"/>
+    </linearGradient>
+    <pattern id="stars" width="190" height="108" patternUnits="userSpaceOnUse">
+      <path d="M37 24h8m-4-4v8" stroke="#90b9db"/>
+      <circle cx="126" cy="69" r="1.7" fill="#8095c3"/>
+      <circle cx="11" cy="88" r="1" fill="#9ceddc"/>
+    </pattern>
+    <g id="shell">
+      <rect width="356" height="56" rx="14" fill="#10182d" stroke="#617c9d" stroke-width="2"/>
+      <circle cx="27" cy="28" r="6" fill="currentColor"/>
+    </g>
+  </defs>
+  <rect width="1080" height="278" rx="22" fill="url(#sky)"/>
+  <rect width="1080" height="278" rx="22" fill="url(#stars)"/>
+  <path d="M0 224l78-46 78 46 73-36 110 46 100-31 125 48 94-22 146 16 153-59 123 34v35q0 23-22 23H22Q0 278 0 255Z" fill="#10182d"/>
+  <g fill="none" stroke="#82e3cf" stroke-width="4">
+    <path d="M296 139H665"/>
+    <path d="M510 139C590 139 566 53 626 53H665M510 139C590 139 566 225 626 225H665" opacity=".55" stroke-dasharray="7 7"/>
+    <circle cx="518" cy="139" r="7" fill="#10182d"/>
+  </g>
+  <g fill="#1c2746" stroke="#98add7" stroke-width="5" stroke-linejoin="round">
+    <path d="M152 221C28 251 27 131 86 137C122 141 116 188 85 177" fill="none" stroke-width="16" stroke-linecap="round"/>
+    <path d="M126 136L148 37 211 93H242L305 37 327 136Z"/>
+    <rect x="125" y="92" width="203" height="142" rx="49" fill="#10182d"/>
+  </g>
+  <path d="M175 136l39 26-39 26" fill="none" stroke="#82e3cf" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M241 185h34" stroke="#ffbe57" stroke-width="14" stroke-linecap="round"/>
+  <g stroke="#ffbe57" stroke-width="7" stroke-linejoin="round" fill="#152039">
+    <path d="M412 92q17 13 38 14v29q0 32-38 52-38-20-38-52v-29q21-1 38-14Z"/>
+    <path d="M395 136l12 12 23-26" fill="none" stroke-linecap="round"/>
+  </g>
+  <use href="#shell" x="665" y="25" color="#82e3cf"/>
+  <use href="#shell" x="665" y="111" color="#ffbe57"/>
+  <use href="#shell" x="665" y="197" color="#ff8984"/>
+  <rect x="665" y="197" width="356" height="56" rx="14" fill="none" stroke="#ff8984" stroke-width="3"/>
+  <g font-family="Consolas,monospace" font-size="25" fill="#edf5ff">
+    <text x="716" y="61">development</text>
+    <text x="716" y="147">staging</text>
+    <text x="716" y="233">production</text>
+    <g fill="#82e3cf">
+      <text x="952" y="61">&gt;_</text>
+      <text x="952" y="147">&gt;_</text>
+      <text x="952" y="233">&gt;_</text>
+    </g>
+  </g>
+</svg>

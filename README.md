@@ -1,116 +1,89 @@
 # Audatty
 
-## System Overview
+![Audatty’s terminal cat connects to development, staging and production servers](doc/guide/night-shift.svg)
 
-Audatty is a Java 25 desktop SSH terminal client with a Swing user interface.
-It contains a custom terminal model/parser/renderer, Apache MINA SSHD shell-session wiring, Audatty-managed host-key
-storage, and a left-docked tree connection manager for saved servers and active sessions.
+**Audatty is a desktop SSH client for working on remote computers.**
+Keep terminals, files and tunnels in one window.
+Share settings across groups of servers, reuse commands with the right values for each host and jump back to the output of a failed command.
 
-The current implementation target is a secure, maintainable multi-session SSH terminal client with bounded automation
-support.
-TMUX-aware capabilities remain deliberately deferred until after stabilization, packaging, and operational maturity
-work.
+[Get started](doc/guide/start.md) · [Browse the guides](doc/guide/README.md) · [Build Audatty](DEVELOPMENT.md)
 
-## Using Audatty
+## Audatty at work
 
-The application contains its own user documentation.
-Choose **Help → Audatty Help**, or press `Ctrl+Shift+H` in any window.
-F1 and the Help buttons open the topic of the current screen, except in a focused terminal, where F1 goes to the server.
+- **[DevOps and on-call engineers](doc/guide/on-call.md)** — Check the right logs across staging and production, even when the paths differ.
+- **[Developers](doc/guide/development.md)** — Turn a failed remote test into a bug report with the command and its output.
+- **[Home servers and occasional use](doc/guide/home.md)** — Check your backup drive months later without digging through old notes.
+- **[Trainers and presenters](doc/guide/presenting.md)** — Share one readable terminal and give people a worked example to take away.
 
-The same topics are Markdown files in [`app/src/main/help/en`](./app/src/main/help/en), and [`catalog.json`](./app/src/main/help/en/catalog.json) lists them in order.
-Good places to start:
+## Familiar features
 
-- [Audatty at a glance](./app/src/main/help/en/start.welcome.md)
-- [Make your first connection](./app/src/main/help/en/start.first-connection.md)
-- [Host keys, first trust and changed keys](./app/src/main/help/en/trust.host-keys.md)
-- [Command-line options and links](./app/src/main/help/en/ref.command-line.md)
-- [What Audatty stores and where](./app/src/main/help/en/ref.storage.md)
+| Everyday task | Built into Audatty |
+| --- | --- |
+| [Connect over SSH](doc/guide/start.md) | Passwords, private keys, keyboard-interactive sign-in and host key verification. |
+| [Organize servers](doc/guide/start.md#use-your-openssh-config) | Searchable profiles, groups, tags and named hosts from your OpenSSH config. |
+| [Work in several terminals](doc/guide/sessions.md) | Separate windows, saved layouts, scrollback search, copy and paste, custom fonts and colors. |
+| [Transfer files](doc/guide/files.md) | Two-pane SFTP with [visual file age markers](doc/guide/files.md#spot-the-freshest-log), bookmarks and conflict review on direct connections. |
+| [Forward ports](doc/guide/tunnel.md) | Local and remote forwarding, plus a dynamic SOCKS proxy. |
+| [Reach private servers](doc/guide/sessions.md#reach-a-private-server) | SSH routes through up to four jump servers, with a host key check at every hop. |
 
-Describe user-visible behavior in these topics, not in this file.
+## Beyond the basics
 
-## Build And Run
+### Answer sudo prompts on your desktop
 
-For automation and coding-agent runs, ask AudEnv first with `audenv recommend build --project .` or
-`audenv recommend test --project .`.
-Prefer `project-compact:` recommendations when listed; they keep console output short and write full logs locally.
+Type `sudo` as usual on the remote machine.
+With **sudo Askpass** enabled, Audatty opens a local dialog when sudo needs a password.
+Check the SSH destination and the command reported by the server, then pick a vault entry or type the password in the dialog.
+Your clipboard stays untouched.
 
-- Build and test: `.\gradlew.bat build --quiet --stacktrace`
-- Run SSH container integration tests: `.\gradlew.bat :ssh:integrationTest --quiet --stacktrace` (requires Docker)
-- Run real TUI acceptance: `.\gradlew.bat :ssh:tuiAcceptanceTest --quiet --stacktrace` (requires Docker)
-- Run the Find dialog acceptance on a desktop: `.\gradlew.bat :app:swingAcceptanceTest --quiet --stacktrace`
-- On a bare X display, such as Xvfb in a Linux container, tests that need a window manager are skipped with that reason.
-- Measure sustained synthetic terminal output on a visible desktop without a network session: `.\gradlew.bat :app:swingAcceptanceTest --tests '*SustainedOutputAcceptanceTest'`.
-  The test records delivery duration, a 10 ms EDT heartbeat sample count and p50/p95, and inbound, capture, and rendered high-water marks in the Gradle test report.
-  Timing is informational by default; add `'-Paudatty.sustained.strict=true'` in PowerShell to enforce the local p95 target of 100 ms.
-- Run the application: `.\gradlew.bat :app:run --quiet --stacktrace`
-- Each `:app:run` launch uses a private runtime copy so rebuilding cannot invalidate loaded classes.
-- Restart that instance to pick up a new build.
-- Run the terminal simulator: `.\gradlew.bat :terminal:sim:run --quiet --stacktrace`
+![Illustrated demo of sudo whoami opening Audatty’s local dialog, selecting a vault entry and returning to the shell](doc/guide/sudo.gif)
 
-The SSH gates require Docker and fail if the four Bash/Zsh authentication cases or the four Vim/less/htop/tmux cases do not execute.
-They use a disposable local SSH server and synthetic data.
-On Linux invoke the wrapper with `bash ./gradlew :ssh:integrationTest :ssh:tuiAcceptanceTest`.
-The Swing acceptance task needs a display and exercises the production Find dialog.
-The ordinary Swing tests cover synthetic keyboard events, selection, clipboard routing, alternate screens, and live-tail behavior.
-Synthetic AltGr events do not establish native Czech keyboard-layout behavior.
+[Enable sudo Askpass for one shell or install it for future sessions](doc/guide/shell.md#answer-sudo-prompts-on-your-desktop).
 
-The GitHub Actions workflow runs the JDK 25 Windows build, desktop Find acceptance, distribution install and launcher smoke test with a fresh profile, plus the two Docker gates on Linux.
-On Windows, run `.\gradlew.bat :app:windowsAppImage` to build `app/build/windows-app-image/Audatty/Audatty.exe` and its bundled Java runtime.
-Run `.\gradlew.bat :app:windowsAppImageSmoke` to verify the packaged launcher with a fresh profile and without `JAVA_HOME`.
-Help topics live in `app/src/main/help`, and the build bakes them into HTML and bitmaps with `:app:bakeHelp` as described in [ADR 0030](doc/adr/0030-baked-help-content.md).
-Add built-in media to `app/src/main/resources/cz/auderis/audatty/app/media/` so the application JAR carries it into both distributions.
-Keep the credits in `AboutPanel` aligned with runtime dependencies when updating libraries.
-Desktop windows select an icon for their display scale.
-The Windows app image embeds the icon in `Audatty.exe`.
-For shortcuts to the portable scripts, use the ICO or ICNS file in the distribution's `icons` directory.
-The build verifies dependency checksums in `gradle/verification-metadata.xml`; verify new checksums against the configured repository before committing a dependency update.
-To check a Corusco release candidate before publication, supply `-PcandidateCoruscoVersion=VERSION -PcandidateCoruscoRepository=URI` to `build :app:swingAcceptanceTest` on a test desktop.
-Record the candidate artifact checksums in the test checkout's verification metadata before running the consumer check.
-For a local Windows launcher smoke test, set `JAVA_OPTS` to `-Duser.home=<fresh-directory>` and run `app\build\install\app\bin\app.bat --smoke-test` after `:app:installDist`.
-Audatty permits one desktop or smoke-test instance per profile directory (`~/.audatty`); another instance reports that the profile is already in use.
-The profile lock is released when the application finishes closing.
+### Rich configuration
 
-## MCP Endpoint
+- **Colored borders and tints** — Give each customer or project a distinct terminal color, even when the shell prompts look identical.
+- **Inherited settings** — Set a key file, paste policy or shell timeout on a group and override just the setting that differs on one server.
+  [Effective settings](doc/guide/reuse.md#trace-a-setting-back-to-its-source) shows where each value came from.
+- **Settings shared by tag** — Give every web server the same saved commands, snippet variables and notification rules across different customer groups.
+- **Production safeguards** — [Mark a production server](doc/guide/sessions.md#mark-production) to add a badge, a red border and mandatory review of pastes that trigger warnings.
+- **Per-display appearance** — On Windows, use a larger terminal font on your laptop and fit more lines on an external monitor.
 
-Audatty includes an optional local MCP endpoint for read and bounded control integration.
-It is disabled by default, and its default streamable HTTP address is `http://127.0.0.1:37701/mcp`.
-The help topics [What an AI client can see and do](./app/src/main/help/en/ai.overview.md) and [Turn on AI access and authorize a client](./app/src/main/help/en/ai.enable.md) describe the access levels, the setup and the approvals.
+### Give a familiar command the right values
 
-The MCP surface exposes application status, MCP capability coverage, MCP-enabled saved-server summaries, active-session summaries, semantic snapshots, diagnostics, terminal-health summaries, presentation status, structured diagnostics logs, terminal control grants, terminal input tools, session lifecycle tools, and read-only no-PTY probe tools.
-Credentials, private key paths, raw terminal contents, raw probe output, and scrollback are not exposed.
-See [the MCP server guide](doc/components/mcp/server.md) for profile and tool behavior.
+Save **Recent errors** once for all your web servers.
+Audatty fills in the right log path for the selected server, asks how many lines you want and shows you the command before you send it.
+[Build a reusable command with groups and tags](doc/guide/reuse.md#save-the-command-once).
 
-## Subdirectories & System Boundaries
+### Put the shell to work
 
-- [`app`](./app/README.md) provides the Swing entry point, main window bootstrap, Guice assembly, menus and actions, preferences UI, connect UI, and session orchestration.
-- [`terminal`](./terminal/README.md) groups the terminal model, Swing component, and developer simulator.
-  - [`terminal:core`](./terminal/core/README.md) implements the protocol-independent terminal model, parser, screen state, and scrollback.
-  - [`terminal:swing`](./terminal/swing/README.md) supplies the Swing terminal component and input mapping.
-  - [`terminal:sim`](./terminal/sim/README.md) provides developer-only terminal simulation and capture as a standalone application.
-- [`ssh`](./ssh/README.md) owns Apache MINA SSHD integration, shell lifecycle, authentication, and host-key policy.
-- [`settings`](./settings/README.md) owns the JSON settings model, mapper, and local settings store.
-- [`mcp`](./mcp/README.md) groups the MCP interfaces, code generation, and local server.
-  - [`mcp:api`](./mcp/api/README.md) defines annotations, DTOs, runtime contracts, and generated-contribution contracts.
-  - [`mcp:processor`](./mcp/processor/README.md) generates MCP endpoint contributions at compile time.
-  - [`mcp:server`](./mcp/server/README.md) provides the local MCP HTTP endpoint, authorization checks, protocol handling, and endpoint registry.
-- `support:test-utils` supplies shared deterministic test helpers.
+Many servers ship with conservative shell settings that leave useful features of modern shells tucked away.
+Audatty offers ready-made presets so you can make each remote account feel familiar without hand-editing startup files.
 
-Architectural decisions are recorded under `doc/adr/`.
-Package interfaces and invariants are indexed under [Component Contracts](./doc/components/README.md).
+- **See where you are.** A color prompt makes the account, host and current folder easy to spot when switching servers.
+- **Spend less time retyping.** The Readline preset gives Bash case-insensitive completion and, in Emacs editing mode, lets you search command history with the arrow keys.
 
-## Global Invariants
+**Your prompt doubles as a hidden channel.**
+With shell integration enabled, you can keep your familiar Bash, Zsh or fish prompt.
+Behind the scenes, the shell sends invisible markers through the same SSH session to tell Audatty where each command starts and ends, which directory you’re in and how the command finished.
 
-- `terminal:core` owns parser and screen state independently of Swing and SSH transport. [Module build](./terminal/core/build.gradle)
-- The SSH transport constructs a connection binding only for an accepted host key. [`SshConnectionBinding`](./ssh/src/main/java/cz/auderis/audatty/ssh/SshConnectionBinding.java)
-- MCP operations reach the desktop through application-owned sources and contributions, with control grants checked by the session registry. [Application package contract](./doc/components/app/README.md)
+In this example, `test -f .env` prints nothing when the file is missing.
+Audatty still knows the check failed because the shell reported its exit status.
+Choose **Next Failure** in Command History, then **Show in Terminal** to jump back to the exact line.
 
-## Global Side Effects
+![Command History selects the silent failure of test -f .env and highlights the command in the terminal](doc/guide/shell-history.gif)
 
-- The desktop locks the profile while running and the settings store and host-key store persist local profile data. [Application module](./app/README.md) [Settings module](./settings/README.md) [SSH module](./ssh/README.md)
-- The SSH module opens authenticated connections for shell, forwarding, SFTP, and probe operations. [SSH module](./ssh/README.md)
-- Desktop startup configures the application diagnostic sinks and can start the local MCP HTTP endpoint when it is enabled. [Application module](./app/README.md) [MCP server](./mcp/server/README.md)
+For commands that do print output, you can copy just that run’s result or [share a selected excerpt with an AI assistant](doc/guide/ai.md).
 
-## System Verification
+[Try shell integration in one session](doc/guide/shell.md#try-it-in-one-shell) or let Audatty install your chosen presets for future logins after you review the changes.
 
-From the repository root, run `bash ./gradlew test` on Linux or `./gradlew.bat test` on Windows.
-See [Build And Run](#build-and-run) for AudEnv and the separate desktop and SSH acceptance targets.
+### Keep a way back in
+
+An existing SSH session can keep working even if a change blocks new logins.
+On supported Linux servers, the [Lockout Safety Net](doc/guide/safety-net.md) starts a countdown before you change SSH or firewall settings.
+If you lose access and can’t confirm the change, the server attempts to restore the saved settings.
+
+## Get started
+
+[Open your first SSH session](doc/guide/start.md) with a server address and an account.
+Running from source requires JDK 25.
+Press **Ctrl+Shift+H** in Audatty for the full manual.
