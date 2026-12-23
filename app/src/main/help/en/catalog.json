@@ -278,6 +278,7 @@
             "firewall",
             "nftables",
             "ufw",
+            "firewalld",
             "restore",
             "rollback",
             "change ssh port"
@@ -289,6 +290,7 @@
             "problem.GUARD_ALREADY_ACTIVE",
             "problem.GUARD_UNSUPPORTED",
             "problem.GUARD_BASELINE_INVALID",
+            "problem.GUARD_RULES_NOT_PERMANENT",
             "problem.GUARD_TOO_LATE",
             "problem.GUARD_RESTORE_FAILED",
             "problem.GUARD_INTERRUPTED",

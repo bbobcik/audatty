@@ -1350,8 +1350,8 @@ Let an operator change the SSH server or the firewall of a remote host without l
 
 ### Status
 
-The SSH server, nftables and ufw are covered, see [ADR 0033](adr/0033-lockout-safety-net.md).
-firewalld is not covered yet.
+The SSH server, nftables, ufw and firewalld are covered, see [ADR 0033](adr/0033-lockout-safety-net.md).
+firewalld is covered on systemd servers only.
 
 ---
 

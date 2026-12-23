@@ -44,6 +44,7 @@ Without **Keep Change**, the server puts back what it saved when the time is up.
 | SSH server | `sshd_config` and `sshd_config.d` | The files, then a restart of the SSH server |
 | nftables | The loaded ruleset and its configuration files | The files, then the ruleset in one step |
 | ufw | `/etc/ufw`, `/etc/default/ufw` and whether ufw is active | The files, then ufw on or off as before |
+| firewalld | `/etc/firewalld` and whether firewalld runs | The files, then a complete reload, or a stop |
 A successful test alone never keeps a change.
 
 The window shows one of these states, and the badge beside the environment shows the time left:
@@ -78,6 +79,11 @@ Audatty remembers the key file paths until the countdown ends, and keeps no pass
 - **The command refuses nftables.** Rules that only the older iptables tools manage, and rules with iptables extensions, cannot be restored.
 - **The command refuses ufw.** A ufw rule file has an error, so a restore could not load it.
   Correct the file and make sure that `sudo ufw reload` succeeds.
+- **The command refuses firewalld.** firewalld has rules that are not permanent, and a restore would drop them.
+  Keep them with `sudo firewall-cmd --runtime-to-permanent`, or drop them with `sudo firewall-cmd --reload`.
+  firewalld is covered on servers with systemd only.
+- **Connections end after a firewalld restore.** A complete reload can end open connections.
+  Connect again.
 - **Docker, fail2ban or Kubernetes rules are gone after a restore.** A restore of nftables removes the rules that these programs added after the start.
   Restart the program to add them again.
 

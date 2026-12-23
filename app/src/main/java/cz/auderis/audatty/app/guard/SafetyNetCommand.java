@@ -42,7 +42,10 @@ public record SafetyNetCommand(String id, String text, String restoreByHand) {
                 "puts the files back and replaces the ruleset in one step"),
         UFW("ufw", "firewall-ufw.sh", "Firewall: ufw",
                 "the ufw configuration and whether ufw is active",
-                "puts the files back and turns ufw on or off as before");
+                "puts the files back and turns ufw on or off as before"),
+        FIREWALLD("firewalld", "firewall-firewalld.sh", "Firewall: firewalld",
+                "the folder /etc/firewalld and whether firewalld runs",
+                "puts the files back and reloads firewalld completely, or stops it");
 
         private final String code;
         private final String script;

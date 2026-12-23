@@ -112,5 +112,5 @@ tasks.register('lockoutGuardIntegrationTest', Test) {
     systemProperty 'audatty.guard.scripts', rootProject.file('app/src/main/resources/cz/auderis/audatty/app/guard')
     systemProperty 'logback.configurationFile', file('src/integrationTest/resources/ssh/logback-lockout.xml')
     filter { includeTestsMatching '*LockoutGuardIT' }
-    addTestListener(new RequiredCases(34))
+    addTestListener(new RequiredCases(39))
 }

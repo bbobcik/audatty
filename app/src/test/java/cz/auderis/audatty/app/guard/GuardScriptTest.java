@@ -18,7 +18,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class GuardScriptTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"restore-common.sh", "runner.sh", "arm.sh", "ssh-server.sh", "firewall-nftables.sh", "firewall-ufw.sh"})
+    @ValueSource(strings = {"restore-common.sh", "runner.sh", "arm.sh", "ssh-server.sh", "firewall-nftables.sh", "firewall-ufw.sh",
+            "firewall-firewalld.sh"})
     void shouldSurviveEveryShellInsideSingleQuotes(String name) {
         assertThat(GuardScripts.resource(name)).doesNotContain("'", "\\", "\t", "\r");
     }

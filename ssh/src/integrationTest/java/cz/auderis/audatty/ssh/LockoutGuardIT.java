@@ -247,7 +247,16 @@ class LockoutGuardIT {
                 "ufw allow 22/tcp && ufw --force enable"
                         + " && sed -i 's/^COMMIT/-A ufw-nosuchchain -j ACCEPT\\nCOMMIT/' /etc/ufw/before.rules",
                 "ufw status; cat /etc/ufw/user.rules /etc/ufw/ufw.conf /etc/default/ufw",
-                "ufw disable >/dev/null; rm -rf /etc/ufw; cp -a /root/baseline-ufw /etc/ufw");
+                "ufw disable >/dev/null; rm -rf /etc/ufw; cp -a /root/baseline-ufw /etc/ufw"),
+        FIREWALLD("firewalld", "firewall-firewalld.sh", List.of(Server.ALMALINUX_SYSTEMD),
+                Firewalld.START,
+                "firewall-cmd --permanent --zone=public --remove-service=ssh && firewall-cmd --reload",
+                "firewall-offline-cmd --zone=public --remove-service-from-zone=ssh && " + Firewalld.START,
+                "firewall-cmd --permanent --add-port=8080/tcp && firewall-cmd --reload", "8080/tcp",
+                "echo '<zone>' > /etc/firewalld/zones/public.xml",
+                "firewall-cmd --state 2>&1; firewall-cmd --list-all-zones 2>&1;"
+                        + " cat /etc/firewalld/zones/*.xml 2>/dev/null; true",
+                Firewalld.STOP + "; rm -rf /etc/firewalld; cp -a /root/baseline-firewalld /etc/firewalld");
 
         private final String kind;
         private final String script;
@@ -281,7 +290,36 @@ class LockoutGuardIT {
         }
     }
 
+    private static final class Firewalld {
+        static final String START = "systemctl start firewalld && firewall-cmd --state >/dev/null";
+        static final String STOP = "systemctl stop firewalld";
+    }
+
     enum Rules { BLOCK_NEW_LOGINS, TURNED_ON_WITHOUT_SSH, ADDED_AND_CONFIRMED, CURRENT_NOT_LOADABLE }
+
+    @ParameterizedTest
+    @EnumSource(value = Server.class, names = "ALMALINUX_SYSTEMD")
+    void shouldRefuseFirewalldWithRulesThatAreNotPermanent(Server kind) throws Exception {
+        var firewall = Firewall.FIREWALLD;
+        var server = server(kind);
+        reset(server, kind);
+        server.copyFileToContainer(Transferable.of(script(firewall.script).getBytes(StandardCharsets.UTF_8), 0644),
+                firewall.path());
+        shell(server, firewall.reset);
+        var id = newId();
+        try (var existing = login(server, 22)) {
+            shell(server, firewall.active + " && firewall-cmd --add-port=8080/tcp");
+
+            var refused = exec(existing, "sudo sh " + firewall.path() + " arm " + id + " " + firewall.kind + " "
+                    + COUNTDOWN + " " + ACCOUNT);
+
+            assertThat(refused.exit()).as(refused.output()).isNotZero();
+            assertThat(refused.output()).contains("GUARD_RULES_NOT_PERMANENT", "--runtime-to-permanent");
+            assertThat(shell(server, "ls " + BASE + "/" + id)).isEqualTo("status\n");
+        } finally {
+            shell(server, firewall.reset);
+        }
+    }
 
     static Stream<Arguments> firewalls() {
         return EnumSet.allOf(Firewall.class).stream().flatMap(firewall -> firewall.servers.stream().flatMap(server ->
@@ -483,6 +521,7 @@ class LockoutGuardIT {
         awaitLogin(container, 22);
         shell(container, "mkdir -p /root/baseline && cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.d /root/baseline/");
         shell(container, "if [ -d /etc/ufw ]; then cp -a /etc/ufw /root/baseline-ufw; fi");
+        shell(container, "if [ -d /etc/firewalld ]; then cp -a /etc/firewalld /root/baseline-firewalld; fi");
         SERVERS.put(kind, container);
         return container;
     }
@@ -501,7 +540,7 @@ class LockoutGuardIT {
                                 .cmd("sh", "-c", "mkdir -p /run/openrc && touch /run/openrc/softlevel"
                                         + " && openrc default && rc-service sshd start; exec sleep infinity");
                         case ALMALINUX_SYSTEMD -> builder.from("almalinux:9")
-                                .run("dnf install -y openssh-server sudo findutils nftables iptables-nft && dnf clean all")
+                                .run("dnf install -y openssh-server sudo findutils nftables iptables-nft firewalld && dnf clean all && systemctl disable firewalld")
                                 .run("useradd -m -s /bin/sh ops" + sudo + " && systemctl enable sshd")
                                 .cmd("/lib/systemd/systemd", "--system");
                         case UBUNTU_SOCKET -> builder.from("ubuntu:24.04")

@@ -22,7 +22,7 @@ public sealed interface GuardState {
     /** The login worked or was sent, but the answer is unusable. */
     record Unknown() implements GuardState {}
 
-    enum Reason { GUARD_ALREADY_ACTIVE, GUARD_UNSUPPORTED, GUARD_BASELINE_INVALID }
+    enum Reason { GUARD_ALREADY_ACTIVE, GUARD_UNSUPPORTED, GUARD_BASELINE_INVALID, GUARD_RULES_NOT_PERMANENT }
 
     /** The most output of one answer that is read. */
     int LIMIT = 1024;

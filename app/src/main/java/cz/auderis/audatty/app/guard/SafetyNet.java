@@ -48,6 +48,9 @@ public final class SafetyNet {
                 + "and protect the change another way, such as with console access."),
         BASELINE_INVALID("GUARD_BASELINE_INVALID", "The current configuration already fails its check, so a restore "
                 + "would not help. Repair it, then start a new safety net."),
+        RULES_NOT_PERMANENT("GUARD_RULES_NOT_PERMANENT", "firewalld has rules that are not permanent, and a restore "
+                + "would drop them. Keep them with firewall-cmd --runtime-to-permanent or drop them with "
+                + "firewall-cmd --reload, then start a new safety net."),
         TOO_LATE("GUARD_TOO_LATE", "The restore began before the confirmation. Check the server, and make the change "
                 + "again under a new safety net."),
         RESTORE_FAILED("GUARD_RESTORE_FAILED", "The server could not load the saved state. Run restore.sh by hand, on "
@@ -147,6 +150,7 @@ public final class SafetyNet {
                 case GUARD_ALREADY_ACTIVE -> Reason.ALREADY_ACTIVE;
                 case GUARD_UNSUPPORTED -> Reason.UNSUPPORTED;
                 case GUARD_BASELINE_INVALID -> Reason.BASELINE_INVALID;
+                case GUARD_RULES_NOT_PERMANENT -> Reason.RULES_NOT_PERMANENT;
             });
             case GuardState.Unknown() -> show(Shown.UNKNOWN, null);
         };

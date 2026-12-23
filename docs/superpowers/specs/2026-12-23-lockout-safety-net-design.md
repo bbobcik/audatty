@@ -212,6 +212,7 @@ Each failure has a typed reason and one recovery text, which the window and the 
 | `GUARD_ALREADY_ACTIVE` | Another safety net runs on the server |
 | `GUARD_UNSUPPORTED` | The service manager or the firewall is not supported |
 | `GUARD_BASELINE_INVALID` | The current state could not be loaded again |
+| `GUARD_RULES_NOT_PERMANENT` | firewalld has runtime rules that a restore would drop |
 | `GUARD_TOO_LATE` | The restore began before the confirmation |
 | `GUARD_RESTORE_FAILED` | The server reported a failed restore |
 | `GUARD_INTERRUPTED` | The boot ID changed |
