@@ -11,7 +11,6 @@ Use it before you change `sshd_config`, the SSH port or the allowed accounts on 
 You need:
 
 - a connected session that uses a saved profile,
-- a direct connection, without a route over other hosts,
 - root on the server, directly or with `sudo` or `doas`,
 - a Linux server with systemd or OpenRC,
 - the console or rescue access of the server, as the last resort.
@@ -53,6 +52,11 @@ The window shows one of these states, and the badge beside the environment shows
 
 Audatty logs in once after the start, once for each button and once after the deadline.
 Each login signs in as the profile does, and accepts only the host key of the session.
+
+For a session over an SSH route, each login shows the route again, with the hops of the session filled in.
+Every bastion must match its saved host pin.
+Audatty then makes no login on its own, so select **Test Login** after the command has run.
+Audatty remembers the key file paths until the countdown ends, and keeps no passphrase.
 
 ## If it fails
 

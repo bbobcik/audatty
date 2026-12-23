@@ -335,6 +335,10 @@ public final class MainWindowFactory {
             @Override public Optional<SshConnectionParameters> parameters(Window owner, ServerNode server, BooleanSupplier permitted) {
                 return connectionParameters(owner, server, permitted);
             }
+            @Override public Optional<SshConnectionParameters> reviewRoute(Window owner, SshConnectionParameters destination,
+                    BooleanSupplier current, cz.auderis.audatty.app.gui.connection.ReviewedSshRouteDialog.Prefill prefill) {
+                return cz.auderis.audatty.app.gui.connection.ReviewedSshRouteDialog.show(owner, destination, current, prefill);
+            }
             @Override public Window windowFor(ActiveSessionNode session) { return MainWindowFactory.this.windowFor(session); }
             @Override public void problem(Component owner, String operation, String reason, String recovery) {
                 configurationProblem(owner, operation, reason, recovery);

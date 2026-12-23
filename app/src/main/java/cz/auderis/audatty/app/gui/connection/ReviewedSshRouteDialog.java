@@ -10,13 +10,13 @@ import cz.auderis.audatty.ssh.SshReviewedRoute;
 
 import javax.swing.JButton;
 import javax.swing.JFileChooser;
-import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import java.awt.Window;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,8 +47,20 @@ public final class ReviewedSshRouteDialog {
         addHop();
     }
 
-    public static Optional<SshConnectionParameters> show(JFrame owner, SshConnectionParameters destination, BooleanSupplier currentProfile) {
+    /** A route that was reviewed before, so that the operator need not type it again. It holds no secret. */
+    public record Prefill(String name, List<Row> bastions, String destinationPin) {
+        /** @param privateKeyFile the key file chosen before, or an empty string */
+        public record Row(String host, int port, String account, String fingerprint, String privateKeyFile) {}
+    }
+
+    public static Optional<SshConnectionParameters> show(Window owner, SshConnectionParameters destination, BooleanSupplier currentProfile) {
+        return show(owner, destination, currentProfile, null);
+    }
+
+    public static Optional<SshConnectionParameters> show(Window owner, SshConnectionParameters destination,
+                                                         BooleanSupplier currentProfile, Prefill prefill) {
         var dialog = new ReviewedSshRouteDialog(destination);
+        if (prefill != null) dialog.fill(prefill);
         var editor = new JScrollPane(dialog.editor);
         editor.setPreferredSize(new java.awt.Dimension(560, 365));
         while (currentProfile.getAsBoolean()) {
@@ -75,6 +87,22 @@ public final class ReviewedSshRouteDialog {
         return Optional.empty();
     }
 
+    private void fill(Prefill prefill) {
+        name.setText(prefill.name());
+        destinationPin.setText(prefill.destinationPin());
+        bastions.clear();
+        for (var row : prefill.bastions()) {
+            addHop();
+            var hop = bastions.getLast();
+            hop.host.setText(row.host());
+            hop.port.setText(Integer.toString(row.port()));
+            hop.account.setText(row.account());
+            hop.fingerprint.setText(row.fingerprint());
+            hop.key.setText(row.privateKeyFile());
+        }
+        redrawHops();
+    }
+
     static String format(SshReviewedRoute route) {
         var path = new StringBuilder(route.name()).append('\n').append('\n');
         path.append("All endpoints must match their saved SSH host pins.\n\n");
@@ -84,7 +112,7 @@ public final class ReviewedSshRouteDialog {
         return path.append("Destination\n").append(route.destination()).toString();
     }
 
-    private SshReviewedRoute build(JFrame owner, SshConnectionParameters destination, BooleanSupplier currentProfile) {
+    private SshReviewedRoute build(Window owner, SshConnectionParameters destination, BooleanSupplier currentProfile) {
         var target = new SshReviewedRoute.Hop(destination.host(), destination.port(), destination.username(),
                 destinationPin.getText().strip(), destination.authentication());
         return new SshReviewedRoute(name.getText().strip(), bastions.stream().map(hop -> hop.read(owner, currentProfile)).toList(), target, () -> true);
@@ -154,7 +182,7 @@ public final class ReviewedSshRouteDialog {
             panel.add(field, "growx, wrap");
         }
 
-        SshReviewedRoute.Hop read(JFrame owner, BooleanSupplier currentProfile) {
+        SshReviewedRoute.Hop read(Window owner, BooleanSupplier currentProfile) {
             int sshPort;
             try {
                 sshPort = Integer.parseInt(port.getText().strip());

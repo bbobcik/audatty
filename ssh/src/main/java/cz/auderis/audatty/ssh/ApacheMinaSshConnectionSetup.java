@@ -90,15 +90,21 @@ public final class ApacheMinaSshConnectionSetup {
 
     /**
      * Opens a command channel on a new login that accepts only the host key a session has already verified.
-     * The port may differ from the session's, and no pin is read or stored.
+     * The port may differ from the session's, and no pin is read or stored for the destination.
+     * A reviewed route is opened again, and each of its bastions must match its saved pin.
      */
     public ChannelLease<ChannelExec> openSessionKeyProbe(SshConnectionParameters parameters, String command,
                                                          String hostFingerprint, BooleanSupplier permitted) throws IOException {
-        if (parameters.reviewedRoute() != null || hostFingerprint == null || !hostFingerprint.startsWith("SHA256:")) {
-            throw new IllegalArgumentException("A new login requires a direct connection and the session's host fingerprint");
+        var route = parameters.reviewedRoute();
+        if (hostFingerprint == null || !hostFingerprint.startsWith("SHA256:")
+                || route != null && !hostFingerprint.equals(route.destination().verifiedHostFingerprint())) {
+            throw new IllegalArgumentException("A new login requires the session's host fingerprint");
         }
-        var transport = authenticate(parameters, SshConnectionPurpose.SAFETY_NET, ShellConnectionEvents.NONE,
-                null, HostTrust.SESSION_KEY, hostFingerprint, permitted, null, null);
+        var transport = route == null
+                ? authenticate(parameters, SshConnectionPurpose.SAFETY_NET, ShellConnectionEvents.NONE,
+                        null, HostTrust.SESSION_KEY, hostFingerprint, permitted, null, null)
+                : authenticateRoute(parameters, SshConnectionPurpose.SAFETY_NET, ShellConnectionEvents.NONE, route,
+                        HostTrust.SESSION_KEY, permitted);
         return openChannel(transport, session -> session.createExecChannel(command));
     }
 
@@ -162,7 +168,7 @@ public final class ApacheMinaSshConnectionSetup {
                                                ShellConnectionEvents events) throws IOException {
         var route = parameters.reviewedRoute();
         return route == null ? authenticate(parameters, purpose, events, null, false)
-                : authenticateRoute(parameters, purpose, events, route);
+                : authenticateRoute(parameters, purpose, events, route, HostTrust.PIN_REQUIRED, UNCONDITIONAL);
     }
 
     private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshConnectionPurpose purpose,
@@ -283,7 +289,8 @@ public final class ApacheMinaSshConnectionSetup {
     }
 
     private ApacheMinaSshTransport authenticateRoute(SshConnectionParameters destination, SshConnectionPurpose purpose,
-                                                    ShellConnectionEvents events, SshReviewedRoute route) throws IOException {
+                                                    ShellConnectionEvents events, SshReviewedRoute route,
+                                                    HostTrust destinationTrust, BooleanSupplier permitted) throws IOException {
         var resources = new ArrayList<AutoCloseable>();
         var verified = new ArrayList<SshConnectionBinding.Hop>();
         var targets = new ArrayList<>(route.bastions());
@@ -314,7 +321,9 @@ public final class ApacheMinaSshConnectionSetup {
                 boolean last = index == targets.size() - 1;
                 var parameters = last ? destination : hop.target().connectionParameters(destination.keepalivePolicy());
                 var transport = authenticate(parameters, purpose,
-                        last ? events : ShellConnectionEvents.NONE, null, HostTrust.PIN_REQUIRED, null, UNCONDITIONAL, hop, channel);
+                        last ? events : ShellConnectionEvents.NONE, null, last ? destinationTrust : HostTrust.PIN_REQUIRED,
+                        last && destinationTrust == HostTrust.SESSION_KEY ? hop.target().verifiedHostFingerprint() : null,
+                        permitted, hop, channel);
                 resources.add(transport);
                 verified.add(transport.binding().verifiedPath().getFirst());
                 if (last) {

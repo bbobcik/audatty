@@ -31,11 +31,13 @@ import java.util.concurrent.TimeUnit;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 
 import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
@@ -139,8 +141,10 @@ class SafetyNetAcceptanceTest {
         }
     }
 
-    @Test
-    void shouldSendTheReviewedCommandAndWarnBeforeTheSessionCloses() throws Exception {
+    @ParameterizedTest(name = "over a route: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldSendTheReviewedCommandAndWarnBeforeTheSessionCloses(boolean routed) throws Exception {
+        var bastionKey = "SHA256:" + "b".repeat(43);
         var sent = new ByteArrayOutputStream();
         var publicKey = KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic();
         try (var log = new CapturedLog(); var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> {
@@ -149,9 +153,16 @@ class SafetyNetAcceptanceTest {
                     parameters.username(), InetSocketAddress.createUnresolved(host, parameters.port()),
                     HostKeyVerificationResult.accepted(HostKeyIdentity.fromPublicKey(host, parameters.port(), publicKey),
                             HostKeyVerificationStatus.KNOWN_MATCH));
+            if (routed) {
+                binding = new SshConnectionBinding(binding.attemptId(), binding.purpose(), host, parameters.port(),
+                        parameters.username(), binding.directPeer(), binding.hostKey(),
+                        List.of(new SshConnectionBinding.Hop("bastion.example.test", 2022, "jump", bastionKey),
+                                binding.verifiedPath().getFirst()), "lab");
+            }
+            var verified = binding;
             return new SshShellSession() {
                 @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
-                @Override public Optional<SshConnectionBinding> connectionBinding() { return Optional.of(binding); }
+                @Override public Optional<SshConnectionBinding> connectionBinding() { return Optional.of(verified); }
                 @Override public void write(byte[] bytes) { sent.writeBytes(bytes); }
                 @Override public void resize(TerminalSize size) {}
                 @Override public void close() {}
@@ -163,7 +174,8 @@ class SafetyNetAcceptanceTest {
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Lockout Safety Net…").doClick(0));
 
             var setup = app.dialog("Lockout Safety Net");
-            assertThat(edt(() -> labelText(setup))).contains("Server: operator@gateway.example.test:22");
+            assertThat(edt(() -> labelText(setup)))
+                    .contains("Server: operator@gateway.example.test:22" + (routed ? " over lab" : ""));
             app.answer(setup, "Review…");
             await(() -> offering(app, "Send to Terminal") != null);
             var review = edt(() -> offering(app, "Send to Terminal"));
@@ -184,10 +196,24 @@ class SafetyNetAcceptanceTest {
             await(() -> offering(app, "Keep Change") != null);
             var monitor = edt(() -> offering(app, "Keep Change"));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
-            // The first login runs by itself, and no server answers to this host name.
-            await(() -> detail(monitor).startsWith("The new login did not succeed."));
-            assertThat(log.failures(OPERATION)).hasSize(1).first().asString()
-                    .isEqualTo(OPERATION + " failed reason=GUARD_LOGIN_FAILED. " + edt(() -> detail(monitor)));
+            if (routed) {
+                // A route review takes the keyboard, so no login starts before the operator asks for it.
+                assertThat(edt(() -> detail(monitor))).startsWith("Select Test Login once the command has run");
+                assertThat(log.failures(OPERATION)).isEmpty();
+                click(monitor, "Test Login");
+                var route = app.dialog("SSH route");
+                assertThat(edt(() -> children(route).filter(JTextField.class::isInstance)
+                        .map(part -> ((JTextField) part).getText()).toList()))
+                        .contains("lab", "bastion.example.test", "2022", "jump", bastionKey);
+                app.answer(route, "Cancel");
+                await(() -> !route.isShowing());
+                assertThat(log.failures(OPERATION)).isEmpty();
+            } else {
+                // The first login runs by itself, and no server answers to this host name.
+                await(() -> detail(monitor).startsWith("The new login did not succeed."));
+                assertThat(log.failures(OPERATION)).hasSize(1).first().asString()
+                        .isEqualTo(OPERATION + " failed reason=GUARD_LOGIN_FAILED. " + edt(() -> detail(monitor)));
+            }
             assertThat(edt(() -> children(session.view()).anyMatch(part -> part instanceof javax.swing.JLabel label
                     && "Safety net: not confirmed".equals(label.getText())))).isTrue();
 
@@ -201,7 +227,7 @@ class SafetyNetAcceptanceTest {
 
     private static SafetyNetWatch.Subject subject() {
         return new SafetyNetWatch.Subject("0".repeat(32), "ssh", "ops@server.example.test:22",
-                "sudo sh /var/lib/audatty-guard/" + "0".repeat(32) + "/restore.sh", OptionalInt.of(2222));
+                "sudo sh /var/lib/audatty-guard/" + "0".repeat(32) + "/restore.sh", OptionalInt.of(2222), true);
     }
 
     private static JDialog window(JFrame owner) throws InterruptedException {

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatIOException;
 import cz.auderis.audatty.ssh.guard.GuardLogin;
 import cz.auderis.audatty.ssh.guard.GuardState;
 import cz.auderis.audatty.ssh.hostkey.FileKnownHostsStore;
+import cz.auderis.audatty.ssh.hostkey.HostKeyDecision;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
 
 import java.io.ByteArrayOutputStream;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.images.builder.ImageFromDockerfile;
@@ -47,6 +49,7 @@ class LockoutGuardIT {
     /** Seconds until the restore. Long enough to make a change and look at it. */
     private static final int COUNTDOWN = 12;
     private static final Map<Server, GenericContainer<?>> SERVERS = new EnumMap<>(Server.class);
+    private static final org.testcontainers.containers.Network NETWORK = org.testcontainers.containers.Network.newNetwork();
     private static SshClient client;
     @TempDir
     Path folder;
@@ -94,6 +97,7 @@ class LockoutGuardIT {
     static void stop() {
         client.stop();
         SERVERS.values().forEach(GenericContainer::stop);
+        NETWORK.close();
     }
 
     static Stream<Arguments> cases() {
@@ -220,6 +224,94 @@ class LockoutGuardIT {
         }
     }
 
+    enum OverBastion { READ_AND_KEEP, MISSED_DEADLINE, CHANGED_BASTION_KEY }
+
+    @ParameterizedTest
+    @EnumSource(OverBastion.class)
+    void followsTheCountdownOverAReviewedRoute(OverBastion scenario) throws Exception {
+        var server = server(Server.ALPINE_OPENRC);
+        reset(server, Server.ALPINE_OPENRC);
+        var id = newId();
+        var guard = guard();
+        try (var bastion = bastion(); var existing = login(server, 22)) {
+            var fingerprint = KeyUtils.getFingerPrint(existing.getServerKey());
+            var bastionFingerprint = pin(bastion);
+            assertThat(exec(existing, arm(id)).exit()).isZero();
+
+            var route = routed(bastion, bastionFingerprint, fingerprint, 22);
+            assertThat(guard.run(route, fingerprint, id, GuardLogin.Action.READ, () -> true))
+                    .isInstanceOf(GuardState.Armed.class);
+            switch (scenario) {
+                case READ_AND_KEEP -> {
+                    shell(server, Change.CHANGED_PORT.command);
+                    shell(server, Server.ALPINE_OPENRC.restart);
+                    awaitLogin(server, 2222);
+                    assertThat(guard.run(routed(bastion, bastionFingerprint, fingerprint, 2222), fingerprint, id,
+                            GuardLogin.Action.KEEP, () -> true)).isEqualTo(new GuardState.Kept());
+                    Thread.sleep(Duration.ofSeconds(COUNTDOWN + 2));
+                    assertThat(status(server, id)).contains(";kept;");
+                }
+                case MISSED_DEADLINE -> {
+                    shell(server, Change.ACCOUNT_DENIED.command);
+                    shell(server, Server.ALPINE_OPENRC.restart);
+                    assertThatIOException().isThrownBy(() -> guard.run(route, fingerprint, id, GuardLogin.Action.KEEP,
+                            () -> true));
+                    awaitStatus(server, id, "restored");
+                    awaitLogin(server, 22);
+                    assertThat(guard.run(route, fingerprint, id, GuardLogin.Action.READ, () -> true))
+                            .isEqualTo(new GuardState.Restored());
+                }
+                case CHANGED_BASTION_KEY -> {
+                    shell(bastion, "rm /etc/ssh/ssh_host_* && ssh-keygen -A && rc-service sshd restart");
+                    awaitLogin(bastion, 22);
+                    assertThatIOException().isThrownBy(() -> guard.run(route, fingerprint, id, GuardLogin.Action.KEEP,
+                            () -> true));
+                    assertThat(status(server, id)).contains(";armed;");
+                }
+            }
+        }
+    }
+
+    /** A second server of its own, which the route crosses to reach the others by their network names. */
+    private static GenericContainer<?> bastion() throws Exception {
+        @SuppressWarnings("resource")
+        var bastion = new GenericContainer<>(image(Server.ALPINE_OPENRC)).withExposedPorts(22).withNetwork(NETWORK)
+                .withCreateContainerCmdModifier(command -> command.getHostConfig().withInit(true))
+                .waitingFor(org.testcontainers.containers.wait.strategy.Wait.forSuccessfulCommand("true"));
+        bastion.start();
+        awaitLogin(bastion, 22);
+        // The first value of an option wins, so the line goes to the top.
+        shell(bastion, "sed -i '1i AllowTcpForwarding yes' /etc/ssh/sshd_config && rc-service sshd restart");
+        awaitLogin(bastion, 22);
+        return bastion;
+    }
+
+    /** Saves the host pin of the bastion, as the operator did when the routed session first connected. */
+    private String pin(GenericContainer<?> bastion) throws IOException {
+        try (var session = login(bastion, 22)) {
+            var key = session.getServerKey();
+            var saving = new HostKeyPolicy(new FileKnownHostsStore(folder.resolve("known_hosts")),
+                    identity -> HostKeyDecision.TRUST_AND_STORE);
+            assertThat(saving.verify(bastion.getHost(), bastion.getMappedPort(22), key).accepted()).isTrue();
+            return KeyUtils.getFingerPrint(key);
+        }
+    }
+
+    private static SshConnectionParameters routed(GenericContainer<?> bastion, String bastionFingerprint,
+                                                  String fingerprint, int port) {
+        var authentication = new SshAuthentication.Password(PASSWORD.toCharArray());
+        var hop = new SshReviewedRoute.Hop(bastion.getHost(), bastion.getMappedPort(22), ACCOUNT, bastionFingerprint,
+                new SshAuthentication.Password(PASSWORD.toCharArray()));
+        var destination = new SshReviewedRoute.Hop(alias(Server.ALPINE_OPENRC), port, ACCOUNT, fingerprint,
+                authentication);
+        return new SshConnectionParameters(destination.host(), port, ACCOUNT, authentication, null, null, List.of(),
+                new SshReviewedRoute("bastion", List.of(hop), destination, () -> true));
+    }
+
+    private static String alias(Server kind) {
+        return kind.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+    }
+
     private GuardLogin guard() {
         var clients = new SshClientFactory() {
             @Override
@@ -261,6 +353,7 @@ class LockoutGuardIT {
         if (running != null) return running;
         @SuppressWarnings("resource")
         var container = new GenericContainer<>(image(kind)).withExposedPorts(22, 2222)
+                .withNetwork(NETWORK).withNetworkAliases(alias(kind))
                 .waitingFor(org.testcontainers.containers.wait.strategy.Wait.forSuccessfulCommand("true"));
         if (kind == Server.ALPINE_OPENRC) {
             // Stopped daemons must be reaped, or OpenRC waits for them in vain.

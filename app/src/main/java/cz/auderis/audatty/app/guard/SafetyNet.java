@@ -90,6 +90,11 @@ public final class SafetyNet {
         this.nanos = nanos;
     }
 
+    /** True once a login has read a running countdown. */
+    public boolean confirmed() {
+        return confirmed;
+    }
+
     public Shown shown() {
         return shown;
     }

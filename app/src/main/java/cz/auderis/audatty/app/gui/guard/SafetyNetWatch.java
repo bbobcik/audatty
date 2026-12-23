@@ -40,8 +40,10 @@ public final class SafetyNetWatch {
      * @param target the account and server, as shown
      * @param restoreByHand the command to write down
      * @param portAfter the SSH port after the change, when it differs
+     * @param automatic false when a login asks too much to start one that the operator did not ask for
      */
-    public record Subject(String id, String kind, String target, String restoreByHand, OptionalInt portAfter) {}
+    public record Subject(String id, String kind, String target, String restoreByHand, OptionalInt portAfter,
+                          boolean automatic) {}
 
     private final Logger log;
     private final Subject subject;
@@ -70,9 +72,14 @@ public final class SafetyNetWatch {
     /** Opens the window and makes the first login once the command had time to start. */
     public void start(Duration delay) {
         log.info("{} followed id={} kind={}", OPERATION, subject.id(), subject.kind());
+        if (!subject.automatic()) {
+            detail = "Select Test Login once the command has run in the terminal. Each login opens the route again.";
+        }
         show();
-        first.setInitialDelay(Math.toIntExact(delay.toMillis()));
-        first.start();
+        if (subject.automatic()) {
+            first.setInitialDelay(Math.toIntExact(delay.toMillis()));
+            first.start();
+        }
         tick.start();
     }
 
@@ -81,7 +88,9 @@ public final class SafetyNetWatch {
         if (monitor == null) {
             monitor = new SafetyNetDialog.Monitor(owner, subject.target(), subject.restoreByHand(),
                     new SafetyNetDialog.Actions() {
-                        @Override public void test() { check(SafetyNet.Check.TEST); }
+                        @Override public void test() {
+                            check(net.confirmed() ? SafetyNet.Check.TEST : SafetyNet.Check.START);
+                        }
                         @Override public void keep() { check(SafetyNet.Check.KEEP); }
                         @Override public void restore() { check(SafetyNet.Check.RESTORE); }
                         @Override public void cancelLogin() { cancel(); }
@@ -172,7 +181,7 @@ public final class SafetyNetWatch {
     }
 
     private void tick() {
-        if (net.deadlinePassed() && running == null && ticksAfterDeadline <= TICKS_AFTER_DEADLINE
+        if (subject.automatic() && net.deadlinePassed() && running == null && ticksAfterDeadline <= TICKS_AFTER_DEADLINE
                 && ++ticksAfterDeadline == TICKS_AFTER_DEADLINE) {
             check(SafetyNet.Check.DEADLINE);
         }

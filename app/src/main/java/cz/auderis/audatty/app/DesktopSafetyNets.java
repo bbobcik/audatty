@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.ReviewedSshRouteDialog;
 import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.app.guard.SafetyNet;
 import cz.auderis.audatty.app.guard.SafetyNetCommand;
@@ -8,7 +9,9 @@ import cz.auderis.audatty.app.gui.guard.SafetyNetDialog;
 import cz.auderis.audatty.app.gui.guard.SafetyNetWatch;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 import cz.auderis.audatty.ssh.SshConnectionBinding;
+import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
+import cz.auderis.audatty.ssh.SshReviewedRoute;
 import cz.auderis.audatty.ssh.guard.GuardLogin;
 import cz.auderis.audatty.ssh.guard.GuardState;
 import java.awt.Component;
@@ -39,15 +42,58 @@ final class DesktopSafetyNets {
         boolean isOpen(ActiveSessionNode session);
         Optional<ServerNode> profileFor(Object target);
         Optional<SshConnectionParameters> parameters(Window owner, ServerNode server, BooleanSupplier permitted);
+        /** Shows the route review and returns the parameters with the approved route. */
+        Optional<SshConnectionParameters> reviewRoute(Window owner, SshConnectionParameters destination,
+                                                     BooleanSupplier current, ReviewedSshRouteDialog.Prefill prefill);
         Window windowFor(ActiveSessionNode session);
         void problem(Component owner, String operation, String reason, String recovery);
         void refreshActions();
     }
 
-    /** What a new login is compared with: the verified connection of the session. */
-    private record Origin(String host, int port, String account, String fingerprint) {
+    /**
+     * What a new login is compared with: the verified connection of the session.
+     *
+     * @param path     the verified hops of a routed session, the destination last, or empty for a direct one
+     * @param keyFiles the private key files last chosen for the bastions, which are paths and no secrets
+     */
+    private record Origin(String host, int port, String account, String fingerprint, String route,
+                          List<SshConnectionBinding.Hop> path, List<String> keyFiles) {
+        boolean routed() {
+            return !path.isEmpty();
+        }
+
         String target() {
-            return account + "@" + host + ":" + port;
+            return account + "@" + host + ":" + port + (routed() ? " over " + route : "");
+        }
+
+        private List<SshConnectionBinding.Hop> bastions() {
+            return path.subList(0, path.size() - 1);
+        }
+
+        ReviewedSshRouteDialog.Prefill prefill() {
+            var rows = new ArrayList<ReviewedSshRouteDialog.Prefill.Row>();
+            for (int index = 0; index < bastions().size(); index++) {
+                var hop = bastions().get(index);
+                rows.add(new ReviewedSshRouteDialog.Prefill.Row(hop.host(), hop.port(), hop.account(),
+                        hop.hostKeyFingerprint(), index < keyFiles.size() ? keyFiles.get(index) : ""));
+            }
+            return new ReviewedSshRouteDialog.Prefill(route, rows, fingerprint);
+        }
+
+        /** True when the reviewed route leads over the same hops, with the same accounts and host keys. */
+        boolean matches(SshReviewedRoute reviewed) {
+            if (reviewed == null) return !routed();
+            var hops = new ArrayList<>(reviewed.bastions());
+            hops.add(reviewed.destination());
+            if (hops.size() != path.size()) return false;
+            for (int index = 0; index < path.size(); index++) {
+                var hop = hops.get(index);
+                var verified = path.get(index);
+                if (!hop.host().equalsIgnoreCase(verified.host()) || hop.port() != verified.port()
+                        || !hop.account().equals(verified.account())
+                        || !hop.verifiedHostFingerprint().equals(verified.hostKeyFingerprint())) return false;
+            }
+            return true;
         }
     }
 
@@ -91,13 +137,10 @@ final class DesktopSafetyNets {
             problem(owner, "SAFETY_NET_NOT_CONNECTED", "Connect the session, then start the safety net.");
             return;
         }
-        if (!direct(binding)) {
-            problem(owner, "SAFETY_NET_ROUTE_UNSUPPORTED",
-                    "The safety net needs a direct connection. Connect without a route, or protect the change another way.");
-            return;
-        }
+        boolean routed = !binding.routeName().isEmpty();
         var origin = new Origin(binding.host(), binding.port(), binding.account(),
-                binding.hostKey().identity().keyDetails().fingerprint());
+                binding.hostKey().identity().keyDetails().fingerprint(), binding.routeName(),
+                routed ? binding.verifiedPath() : List.of(), new ArrayList<>());
         var server = desktop.profileFor(session).orElse(null);
         if (server == null) {
             problem(owner, "SAFETY_NET_NO_PROFILE", "Save the connection as a profile, so that new logins can use its sign-in.");
@@ -141,7 +184,7 @@ final class DesktopSafetyNets {
         // Paste inspection may refuse the text; then no countdown exists and nothing is watched.
         if (!session.coordinator().submitSnippetText(command.text(), true, current)) return;
         watch(session, origin, new SafetyNetWatch.Subject(command.id(), setup.kind().code(), origin.target(),
-                command.restoreByHand(), setup.portAfter()), FIRST_CHECK);
+                command.restoreByHand(), setup.portAfter(), !origin.routed()), FIRST_CHECK);
     }
 
     private void find(ActiveSessionNode session, ServerNode server, Origin origin, SafetyNetDialog.Setup setup) {
@@ -161,7 +204,7 @@ final class DesktopSafetyNets {
                     var id = found.orElseThrow();
                     watch(session, origin, new SafetyNetWatch.Subject(id, "unknown", origin.target(),
                             setup.elevation().command("sh /var/lib/audatty-guard/" + id + "/restore.sh"),
-                            setup.portAfter()), Duration.ZERO);
+                            setup.portAfter(), !origin.routed()), Duration.ZERO);
                 },
                 failure -> {
                     log.info("{} search failed cause={}", SafetyNetWatch.OPERATION, failure.getClass().getSimpleName());
@@ -210,10 +253,9 @@ final class DesktopSafetyNets {
     static List<Integer> ports(SafetyNet.Check check, int before, OptionalInt after) {
         if (after.isEmpty() || after.getAsInt() == before) return List.of(before);
         return switch (check) {
-            case START -> List.of(before);
             case TEST, KEEP -> List.of(after.getAsInt());
             case RESTORE -> List.of(after.getAsInt(), before);
-            case DEADLINE -> List.of(before, after.getAsInt());
+            case START, DEADLINE -> List.of(before, after.getAsInt());
         };
     }
 
@@ -221,21 +263,40 @@ final class DesktopSafetyNets {
         var parameters = desktop.parameters(owner, server, desktop::acceptsSessions).orElse(null);
         if (parameters == null) return Optional.empty();
         if (!parameters.host().equalsIgnoreCase(origin.host()) || parameters.port() != origin.port()
-                || !parameters.username().equals(origin.account()) || parameters.reviewedRoute() != null) {
-            problem(owner, "SAFETY_NET_TARGET_CHANGED",
-                    "The profile no longer matches this session, so no login was made. Restore the profile and try again.");
-            return Optional.empty();
+                || !parameters.username().equals(origin.account())) {
+            return changedTarget(owner, "The profile no longer matches this session, so no login was made. "
+                    + "Restore the profile and try again.");
         }
-        return Optional.of(parameters);
+        if (!origin.routed()) return Optional.of(parameters);
+        var reviewed = desktop.reviewRoute(owner, parameters, desktop::acceptsSessions, origin.prefill()).orElse(null);
+        if (reviewed == null) return Optional.empty();
+        if (!origin.matches(reviewed.reviewedRoute())) {
+            return changedTarget(owner, "The reviewed route differs from the route of the session, so no login was made. "
+                    + "Keep the hops, accounts and fingerprints of the session.");
+        }
+        origin.keyFiles().clear();
+        for (var hop : reviewed.reviewedRoute().bastions()) {
+            origin.keyFiles().add(hop.authentication() instanceof SshAuthentication.PublicKeyFile key
+                    ? key.privateKeyFile().toString() : "");
+        }
+        return Optional.of(reviewed);
     }
 
-    private static SshConnectionParameters onPort(SshConnectionParameters parameters, int port) {
+    private Optional<SshConnectionParameters> changedTarget(Window owner, String recovery) {
+        problem(owner, "SAFETY_NET_TARGET_CHANGED", recovery);
+        return Optional.empty();
+    }
+
+    /** Only the destination moves to another port; every hop keeps its address and its fingerprint. */
+    static SshConnectionParameters onPort(SshConnectionParameters parameters, int port) {
+        var route = parameters.reviewedRoute();
+        if (route != null) {
+            var last = route.destination();
+            route = new SshReviewedRoute(route.name(), route.bastions(), new SshReviewedRoute.Hop(last.host(), port,
+                    last.account(), last.verifiedHostFingerprint(), last.authentication()), route.stillApproved());
+        }
         return new SshConnectionParameters(parameters.host(), port, parameters.username(), parameters.authentication(),
-                parameters.antiIdlePolicy(), parameters.keepalivePolicy(), parameters.portForwardingRules(), null);
-    }
-
-    private static boolean direct(SshConnectionBinding binding) {
-        return binding.routeName().isEmpty() && binding.verifiedPath().size() <= 1;
+                parameters.antiIdlePolicy(), parameters.keepalivePolicy(), parameters.portForwardingRules(), route);
     }
 
     private void refresh(ActiveSessionNode session) {

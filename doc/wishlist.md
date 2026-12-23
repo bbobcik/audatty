@@ -1351,7 +1351,7 @@ Let an operator change the SSH server or the firewall of a remote host without l
 ### Status
 
 The SSH server is covered, see [ADR 0033](adr/0033-lockout-safety-net.md).
-Sessions over a reviewed route and the firewall managers are not covered yet.
+The firewall managers are not covered yet.
 
 ---
 

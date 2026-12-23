@@ -37,6 +37,8 @@ The operator then selects **Keep Change**, and nothing is kept automatically.
 
 A new login accepts only the host key that the session has verified, on any port.
 It reads and stores no pins, so a changed SSH port can be confirmed without creating trust for that port.
+A session over a reviewed route opens the route again for each login, and every bastion must match its saved pin.
+The changed port applies to the destination only, and no hop credential is kept between logins.
 An answer of the server is used only when it has exactly the expected form, and otherwise the state is unknown.
 
 ## Consequences

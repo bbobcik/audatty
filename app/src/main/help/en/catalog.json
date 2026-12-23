@@ -290,7 +290,6 @@
             "problem.GUARD_RESTORE_FAILED",
             "problem.GUARD_INTERRUPTED",
             "problem.SAFETY_NET_NOT_CONNECTED",
-            "problem.SAFETY_NET_ROUTE_UNSUPPORTED",
             "problem.SAFETY_NET_ACCOUNT_UNSUPPORTED",
             "problem.SAFETY_NET_SESSION_CHANGED",
             "problem.SAFETY_NET_TARGET_CHANGED",
