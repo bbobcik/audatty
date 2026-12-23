@@ -238,6 +238,8 @@ public final class ConnectionInventoryDialog {
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         search.refresh();
         cz.auderis.audatty.app.gui.GuiLayouts.packEditor(dialog, 700, 460);
+        // Wide platform fonts need more than the usual width; do not let the footer actions leave the window.
+        dialog.setMinimumSize(dialog.getMinimumSize());
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);
         query.requestFocusInWindow();
