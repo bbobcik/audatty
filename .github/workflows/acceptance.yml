@@ -25,6 +25,9 @@ jobs:
           if ($hash -ne '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8') {
             throw 'Unexpected Gradle wrapper JAR checksum'
           }
+      - name: Configure the Windows desktop for Swing acceptance
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: Build and install
         shell: pwsh
         run: |
