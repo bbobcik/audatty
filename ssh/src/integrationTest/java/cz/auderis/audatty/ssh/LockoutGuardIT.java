@@ -172,6 +172,23 @@ class LockoutGuardIT {
 
     @ParameterizedTest
     @MethodSource("serviceManagers")
+    void restoresAfterTheClientIsGone(Server kind) throws Exception {
+        var server = server(kind);
+        reset(server, kind);
+        var id = newId();
+        try (var existing = login(server, 22)) {
+            assertThat(exec(existing, arm(id)).exit()).isZero();
+        }
+
+        shell(server, Change.ACCOUNT_DENIED.command);
+        shell(server, kind.restart);
+
+        awaitStatus(server, id, "restored");
+        awaitLogin(server, 22);
+    }
+
+    @ParameterizedTest
+    @MethodSource("serviceManagers")
     void confirmsAChangedPortThroughANewLogin(Server kind) throws Exception {
         var server = server(kind);
         reset(server, kind);

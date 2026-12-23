@@ -1,9 +1,8 @@
 # Lockout Safety Net Design
 
-Status is approved on 2026-12-23 and not implemented.
+Status is implemented on 2026-12-23, with the [remaining gaps](#remaining-gaps) listed below.
 The [implementation plan](../plans/2026-12-23-lockout-safety-net.md) lists the tasks.
 The rollback mechanism was tried in a prototype, see [Evidence](#evidence).
-The firewall part is not tested yet.
 
 ## Goal
 
@@ -260,6 +259,22 @@ OpenRC itself, `ssh.socket`, SELinux labels, `mv -T` against hostile links and a
 - A new help topic, linked from the topics on key enrollment, host keys and unreachable servers.
 - The menu entry and shortcuts in the help reference.
 - A new wishlist item and roadmap entry, because neither covers this feature yet.
+
+## Remaining gaps
+
+The implementation differs from this design in these points.
+
+- The window offers every kind of change.
+  It does not detect which firewall managers are installed or active, and the command refuses one that is missing.
+- The command names what is not protected in the terminal, not in the review before sending.
+  This covers included files, socket drop-ins and rules of Docker, fail2ban, Kubernetes and other programs.
+- firewalld is covered on systemd servers only, because Alpine 3.20 has no firewalld package.
+- A session over a reviewed route makes no check on its own, neither after starting nor after the deadline.
+  The route review would take the keyboard while `sudo` may be asking for a password.
+- A running safety net is found again with **Find Running…**, not by itself.
+- SELinux labels and real hardware are not tested.
+- No test measures that a restore of nftables leaves no moment without rules.
+- The script cases in `GuardScriptTest` need a disposable Linux container, so a build on Windows skips them.
 
 ## Delivery order
 
