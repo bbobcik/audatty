@@ -35,6 +35,10 @@ When the link folder is in an unexpected state at the deadline, the runner resto
 Only a new SSH login counts as a confirmation, because only that proves that the operator can still get in.
 The operator then selects **Keep Change**, and nothing is kept automatically.
 
+A new login accepts only the host key that the session has verified, on any port.
+It reads and stores no pins, so a changed SSH port can be confirmed without creating trust for that port.
+An answer of the server is used only when it has exactly the expected form, and otherwise the state is unknown.
+
 ## Consequences
 
 The scripts must work with the basic tools of Debian, the RHEL family, SUSE, Arch, Fedora and Alpine.

@@ -3,6 +3,7 @@ package cz.auderis.audatty.ssh.hostkey;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Files;
@@ -11,6 +12,7 @@ import java.security.KeyFactory;
 import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static cz.auderis.audatty.ssh.hostkey.FileKnownHostsStoreTest.ED25519_KEY;
@@ -135,6 +137,35 @@ class HostKeyPolicyTest {
 
     private FileKnownHostsStore store() {
         return new FileKnownHostsStore(tempDir.resolve("known_hosts"));
+    }
+
+    /** A new login of a running session trusts only that session's key, whatever the pins say for the port. */
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            # port, pinned key, presented key, accepted
+            22,     NONE,       SESSION,       true
+            2222,   NONE,       SESSION,       true
+            2222,   NONE,       OTHER,         false
+            22,     SESSION,    OTHER,         false
+            2222,   OTHER,      SESSION,       true
+            """)
+    void acceptsOnlyTheSessionKeyOnAnyPortWithoutPinning(int port, String pinned, String presented, boolean accepted)
+            throws Exception {
+        var keys = Map.of("SESSION", key(ED25519_KEY), "OTHER", key(OTHER_ED25519_KEY));
+        if (keys.containsKey(pinned)) {
+            store().store(HostKeyIdentity.fromPublicKey("192.0.2.1", port, keys.get(pinned)));
+        }
+        var before = store().find("192.0.2.1", port);
+        var policy = new HostKeyPolicy(store(), identity -> {
+            throw new AssertionError("A new login never prompts");
+        });
+
+        var result = policy.verifySessionKey("192.0.2.1", port, keys.get(presented), ED25519_FINGERPRINT);
+
+        assertThat(result).extracting(HostKeyVerificationResult::accepted, HostKeyVerificationResult::status)
+                .containsExactly(accepted, accepted
+                        ? HostKeyVerificationStatus.SESSION_KEY_MATCH : HostKeyVerificationStatus.CHANGED_KEY);
+        assertThat(store().find("192.0.2.1", port)).isEqualTo(before);
     }
 
     private static PublicKey key(String encoded) throws Exception {

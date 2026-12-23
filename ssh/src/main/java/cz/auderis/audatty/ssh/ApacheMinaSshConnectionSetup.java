@@ -44,7 +44,7 @@ public final class ApacheMinaSshConnectionSetup {
         this.hostKeyPolicy = hostKeyPolicy;
     }
 
-    private enum HostTrust { INTERACTIVE, CONFIGURED, PIN_REQUIRED }
+    private enum HostTrust { INTERACTIVE, CONFIGURED, PIN_REQUIRED, SESSION_KEY }
 
     ApacheMinaSshTransport openShell(SshConnectionParameters parameters, boolean withoutPrompts,
                                     ShellConnectionEvents events) throws IOException {
@@ -85,6 +85,20 @@ public final class ApacheMinaSshConnectionSetup {
         }
         var transport = authenticate(parameters, SshConnectionPurpose.PROBE, ShellConnectionEvents.NONE,
                 null, HostTrust.PIN_REQUIRED, hostFingerprint, permitted, null, null);
+        return openChannel(transport, session -> session.createExecChannel(command));
+    }
+
+    /**
+     * Opens a command channel on a new login that accepts only the host key a session has already verified.
+     * The port may differ from the session's, and no pin is read or stored.
+     */
+    public ChannelLease<ChannelExec> openSessionKeyProbe(SshConnectionParameters parameters, String command,
+                                                         String hostFingerprint, BooleanSupplier permitted) throws IOException {
+        if (parameters.reviewedRoute() != null || hostFingerprint == null || !hostFingerprint.startsWith("SHA256:")) {
+            throw new IllegalArgumentException("A new login requires a direct connection and the session's host fingerprint");
+        }
+        var transport = authenticate(parameters, SshConnectionPurpose.SAFETY_NET, ShellConnectionEvents.NONE,
+                null, HostTrust.SESSION_KEY, hostFingerprint, permitted, null, null);
         return openChannel(transport, session -> session.createExecChannel(command));
     }
 
@@ -179,9 +193,12 @@ public final class ApacheMinaSshConnectionSetup {
             client.setServerKeyVerifier((_, _, key) -> {
                 try {
                     requireApproval(permitted);
-                    var result = trust == HostTrust.INTERACTIVE
-                            ? hostKeyPolicy.verify(parameters.host(), parameters.port(), key)
-                            : hostKeyPolicy.verifyKnownHost(parameters.host(), parameters.port(), key);
+                    var result = switch (trust) {
+                        case INTERACTIVE -> hostKeyPolicy.verify(parameters.host(), parameters.port(), key);
+                        case CONFIGURED, PIN_REQUIRED -> hostKeyPolicy.verifyKnownHost(parameters.host(), parameters.port(), key);
+                        case SESSION_KEY -> hostKeyPolicy.verifySessionKey(parameters.host(), parameters.port(), key,
+                                hostFingerprint);
+                    };
                     verification.set(result);
                     if (routed != null && (!result.accepted()
                             || !routed.target().verifiedHostFingerprint().equals(result.identity().keyDetails().fingerprint()))) {

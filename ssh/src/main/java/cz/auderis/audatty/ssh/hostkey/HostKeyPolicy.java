@@ -8,6 +8,7 @@ import java.security.PublicKey;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Provides host key policy behavior for host-key verification code.
@@ -44,6 +45,29 @@ public final class HostKeyPolicy {
     /** Checks configured trust without prompting; the status distinguishes raw pins from explicit CA trust. */
     public HostKeyVerificationResult verifyKnownHost(String host, int port, PublicKey key) throws IOException {
         return verify(host, port, key, false);
+    }
+
+    /**
+     * Accepts only the key that a session has already verified, for a new login on any port.
+     * It neither reads nor stores pins, so a changed port does not create trust.
+     */
+    public HostKeyVerificationResult verifySessionKey(String host, int port, PublicKey key, String fingerprint)
+            throws IOException {
+        Objects.requireNonNull(fingerprint);
+        if (key instanceof OpenSshCertificate certificate) {
+            key = HostCertificateVerifier.snapshot(certificate).getCertPubKey();
+        }
+        HostKeyIdentity identity;
+        try {
+            identity = HostKeyIdentity.fromPublicKey(host, port, key);
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Could not decode presented SSH host key or address", invalid);
+        }
+        if (fingerprint.equals(identity.keyDetails().fingerprint())) {
+            return HostKeyVerificationResult.accepted(identity, HostKeyVerificationStatus.SESSION_KEY_MATCH);
+        }
+        log.warn("SSH host key rejected because it differs from the session host={} port={}", host, port);
+        return HostKeyVerificationResult.rejected(identity, HostKeyVerificationStatus.CHANGED_KEY);
     }
 
     private HostKeyVerificationResult verify(String host, int port, PublicKey key, boolean canPrompt) throws IOException {

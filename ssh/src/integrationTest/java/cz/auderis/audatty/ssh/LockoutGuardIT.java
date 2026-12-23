@@ -1,6 +1,12 @@
 package cz.auderis.audatty.ssh;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIOException;
+
+import cz.auderis.audatty.ssh.guard.GuardLogin;
+import cz.auderis.audatty.ssh.guard.GuardState;
+import cz.auderis.audatty.ssh.hostkey.FileKnownHostsStore;
+import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -20,6 +26,8 @@ import org.apache.sshd.client.channel.ClientChannelEvent;
 import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
 import org.apache.sshd.client.keyverifier.AcceptAllServerKeyVerifier;
 import org.apache.sshd.client.session.ClientSession;
+import org.apache.sshd.common.config.keys.KeyUtils;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,6 +48,8 @@ class LockoutGuardIT {
     private static final int COUNTDOWN = 12;
     private static final Map<Server, GenericContainer<?>> SERVERS = new EnumMap<>(Server.class);
     private static SshClient client;
+    @TempDir
+    Path folder;
 
     enum Server {
         ALPINE_OPENRC("rc-service sshd restart", "rc-service sshd stop"),
@@ -150,6 +160,81 @@ class LockoutGuardIT {
             }
             assertThat(exec(existing, "id -un").output()).isEqualTo(ACCOUNT + "\n");
         }
+    }
+
+    static Stream<Server> serviceManagers() {
+        return Stream.of(Server.ALPINE_OPENRC, Server.ALMALINUX_SYSTEMD);
+    }
+
+    @ParameterizedTest
+    @MethodSource("serviceManagers")
+    void confirmsAChangedPortThroughANewLogin(Server kind) throws Exception {
+        var server = server(kind);
+        reset(server, kind);
+        var id = newId();
+        var guard = guard();
+        try (var existing = login(server, 22)) {
+            var fingerprint = KeyUtils.getFingerPrint(existing.getServerKey());
+            assertThat(exec(existing, arm(id)).exit()).isZero();
+            assertThat(guard.run(parameters(server, 22), fingerprint, id, GuardLogin.Action.READ, () -> true))
+                    .isInstanceOfSatisfying(GuardState.Armed.class,
+                            armed -> assertThat(armed.remaining()).isPositive().isLessThanOrEqualTo(Duration.ofSeconds(COUNTDOWN)));
+
+            shell(server, Change.CHANGED_PORT.command);
+            shell(server, kind.restart);
+            awaitLogin(server, 2222);
+
+            assertThatIOException().isThrownBy(() -> guard.run(parameters(server, 22), fingerprint, id,
+                    GuardLogin.Action.KEEP, () -> true));
+            assertThat(guard.run(parameters(server, 2222), fingerprint, id, GuardLogin.Action.KEEP, () -> true))
+                    .isEqualTo(new GuardState.Kept());
+            Thread.sleep(Duration.ofSeconds(COUNTDOWN + 2));
+            assertThat(status(server, id)).contains(";kept;");
+            assertThat(shell(server, "cat /etc/ssh/sshd_config.d/10-change.conf")).isEqualTo("Port 2222\n");
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("serviceManagers")
+    void restoresOnRequestAndAnswersOnlyForTheSessionKey(Server kind) throws Exception {
+        var server = server(kind);
+        reset(server, kind);
+        var id = newId();
+        var guard = guard();
+        try (var existing = login(server, 22)) {
+            var fingerprint = KeyUtils.getFingerPrint(existing.getServerKey());
+            assertThat(exec(existing, arm(id)).exit()).isZero();
+            shell(server, Change.CONFIRMED.command);
+
+            assertThatIOException().isThrownBy(() -> guard.run(parameters(server, 22), "SHA256:" + "A".repeat(43), id,
+                    GuardLogin.Action.RESTORE, () -> true));
+            assertThat(status(server, id)).contains(";armed;");
+            assertThat(guard.activeId(parameters(server, 22), fingerprint, () -> true)).contains(id);
+            assertThat(guard.run(parameters(server, 22), fingerprint, newId(), GuardLogin.Action.READ, () -> true))
+                    .isEqualTo(new GuardState.NotFound());
+            assertThat(guard.run(parameters(server, 22), fingerprint, id, GuardLogin.Action.RESTORE, () -> true))
+                    .isEqualTo(new GuardState.Restored());
+            assertThat(shell(server, "ls -A /etc/ssh/sshd_config.d")).doesNotContain("10-change.conf");
+            assertThat(guard.run(parameters(server, 22), fingerprint, id, GuardLogin.Action.KEEP, () -> true))
+                    .isEqualTo(new GuardState.Restored());
+        }
+    }
+
+    private GuardLogin guard() {
+        var clients = new SshClientFactory() {
+            @Override
+            protected HostConfigEntryResolver hostConfigResolver() {
+                return HostConfigEntryResolver.EMPTY;
+            }
+        };
+        return new GuardLogin(clients, new HostKeyPolicy(new FileKnownHostsStore(folder.resolve("known_hosts")), identity -> {
+            throw new AssertionError("A new login never offers a host key");
+        }));
+    }
+
+    private static SshConnectionParameters parameters(GenericContainer<?> server, int port) {
+        return new SshConnectionParameters(server.getHost(), server.getMappedPort(port), ACCOUNT,
+                new SshAuthentication.Password(PASSWORD.toCharArray()), null, null, List.of());
     }
 
     private static String arm(String id) {
