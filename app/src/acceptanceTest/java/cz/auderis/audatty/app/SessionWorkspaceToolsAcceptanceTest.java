@@ -3,6 +3,7 @@ package cz.auderis.audatty.app;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import cz.auderis.audatty.app.gui.connection.GroupNode;
 import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 
@@ -18,6 +19,7 @@ import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;
 import cz.auderis.audatty.settings.GroupIdentity;
+import cz.auderis.audatty.settings.InheritableTerminalPreferences;
 import cz.auderis.audatty.settings.ScopedInputSequences.Scope;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
 import cz.auderis.audatty.ssh.SshConnectionBinding;
@@ -71,6 +73,13 @@ class SessionWorkspaceToolsAcceptanceTest {
     void fullScreenMovesOnlyTheLiveTerminalAndRestoresItsOwner(boolean detached) throws Exception {
         BlockingQueue<String> writes = new LinkedBlockingQueue<>();
         try (var app = fixture(writes)) {
+            // Display changes reapply the profile's inherited appearance to the live panel.
+            edt(() -> {
+                var server = app.factory.findNode(app.profile("gateway"));
+                var group = (GroupNode) ((DefaultMutableTreeNode) server.getParent()).getUserObject();
+                group.terminalPreferences(new InheritableTerminalPreferences(
+                        null, null, null, null, null, null, null, "#FF00FF", 4, null, null));
+            });
             var session = connected(app);
             if (detached) edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
             var terminal = session.terminalPanel();
@@ -84,13 +93,7 @@ class SessionWorkspaceToolsAcceptanceTest {
                 await(() -> source.getGraphicsConfiguration().getDevice() == other);
             }
             var borderColor = java.awt.Color.MAGENTA;
-            edt(() -> {
-                var existing = terminal.preferences();
-                terminal.applyPreferences(new cz.auderis.audatty.terminal.swing.TerminalPanelPreferences(
-                        existing.fontFamily(), existing.fontSize(), existing.theme(), existing.cursorStyle(),
-                        existing.fontRendering(), existing.pastePolicy(), borderColor, 4,
-                        existing.tintColor(), existing.tintStrength(), existing.padding(), existing.font()));
-            });
+            assertThat(edt(() -> terminal.preferences().borderColor())).isEqualTo(borderColor);
             var originBounds = edt(() -> { return source.getBounds(); });
             var monitor = edt(() -> source.getGraphicsConfiguration().getBounds());
             var robot = new Robot();
@@ -168,10 +171,13 @@ class SessionWorkspaceToolsAcceptanceTest {
             var terminal = session.terminalPanel();
             var source = edt(() -> (JFrame) SwingUtilities.getWindowAncestor(terminal));
             var monitor = edt(() -> source.getGraphicsConfiguration().getBounds());
-            edt(() -> {
-                source.setBounds(monitor.x + 240, monitor.y + 120, 530, 420);
-                menuItem(source, "Terminal Full Screen").doClick(0);
-            });
+            edt(() -> source.setBounds(monitor.x + 240, monitor.y + 120, 530, 420));
+            await(() -> terminal.isShowing() && source.getX() == monitor.x + 240);
+            var robot = new Robot();
+            robot.setAutoDelay(50);
+            clickTerminal(robot, terminal);
+            await(() -> source.isFocused() && terminal.isFocusOwner());
+            edt(() -> menuItem(source, "Terminal Full Screen").doClick(0));
             await(() -> terminal.isFocusOwner() && SwingUtilities.getWindowAncestor(terminal) != source);
 
             Path ready = home.resolve("foreground-window-ready");
@@ -181,8 +187,6 @@ class SessionWorkspaceToolsAcceptanceTest {
                     .redirectErrorStream(true).redirectOutput(home.resolve("foreground-window.log").toFile()).start();
             try {
                 await(() -> Files.exists(ready));
-                var robot = new Robot();
-                robot.setAutoDelay(50);
                 for (int i = 0; i < 2; i++) {
                     if (i == 1 && Platform.isWindows()) altTab(robot);
                     else {
@@ -192,7 +196,7 @@ class SessionWorkspaceToolsAcceptanceTest {
                     await(() -> SwingUtilities.getWindowAncestor(terminal) == source && !source.isFocused());
                     edt(() -> assertThat(menuItem(source, "Terminal Full Screen").isEnabled()).isTrue());
                     if (i == 1 && Platform.isWindows()) altTab(robot);
-                    else click(robot, monitor.x + 450, monitor.y + 135);
+                    else clickTerminal(robot, terminal);
                     await(() -> terminal.isFocusOwner() && SwingUtilities.getWindowAncestor(terminal) != source);
                     edt(() -> assertThat(SwingUtilities.getWindowAncestor(terminal).getBounds()).isEqualTo(monitor));
                 }
@@ -207,6 +211,11 @@ class SessionWorkspaceToolsAcceptanceTest {
                 assertThat(other.waitFor(5, TimeUnit.SECONDS)).isTrue();
             }
         }
+    }
+
+    private static void clickTerminal(Robot robot, Component terminal) {
+        var position = edt(terminal::getLocationOnScreen);
+        click(robot, position.x + 30, position.y + 30);
     }
 
     private static void click(Robot robot, int x, int y) {
