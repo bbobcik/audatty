@@ -90,6 +90,19 @@ class CommandHistoryTableTest {
         });
     }
 
+    // The preview reads 256 cells; each command wraps and leaves a blank tail on its last row.
+    @ParameterizedTest
+    @CsvSource({"150,207,false", "150,256,false", "150,257,true", "80,207,false", "80,300,true"})
+    void marksAWrappedCommandAsShortenedOnlyWhenTextIsLeftOut(int width, int length, boolean shortened) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var fixture = new HistoryFixture(width);
+            fixture.complete("$ ", "x".repeat(length), "", 0);
+            var table = fixture.table(() -> true);
+
+            assertThat(table.getValueAt(0, 0)).isEqualTo("x".repeat(Math.min(length, 256)) + (shortened ? "…" : ""));
+        });
+    }
+
     @Test
     void skipsThePromptAtAPendingWrapAndRevealsTheCommandCells() throws Exception {
         SwingUtilities.invokeAndWait(() -> {

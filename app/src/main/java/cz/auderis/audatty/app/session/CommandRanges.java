@@ -138,7 +138,16 @@ public final class CommandRanges {
             left = 0;
         }
         int right = Math.min(range.end().column(), left + remaining - 1);
-        return preview(screen, range.start(), line, right, right < range.end().column());
+        return preview(screen, range.start(), line, right, hasText(screen, line, right + 1, range.end().column()));
+    }
+
+    /** The range reaches the right margin of a wrapped command, so cells left out of a preview can all be blank. */
+    private static boolean hasText(TerminalScreen screen, long line, int from, int to) {
+        for (int column = from; column <= to; column++) {
+            var cell = screen.lineCellAt(column, line);
+            if (cell.width() > 0 && !TerminalCapture.visibleText(cell).isBlank()) return true;
+        }
+        return false;
     }
 
     private static Optional<Preview> preview(TerminalScreen screen, TerminalCapture.Point start,
