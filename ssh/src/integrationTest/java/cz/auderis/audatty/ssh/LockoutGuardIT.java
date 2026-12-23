@@ -238,7 +238,16 @@ class LockoutGuardIT {
                 "nft add rule inet base in tcp dport 8080 accept", "dport 8080",
                 "iptables -A INPUT -m recent --name audatty --set -j ACCEPT",
                 "nft list ruleset; cat /etc/nftables.conf 2>/dev/null || true",
-                "nft flush ruleset; rm -f /etc/nftables.conf");
+                "nft flush ruleset; rm -f /etc/nftables.conf"),
+        UFW("ufw", "firewall-ufw.sh", List.of(Server.ALPINE_OPENRC, Server.UBUNTU_SOCKET),
+                "ufw allow 22/tcp && ufw --force enable",
+                "ufw deny 22/tcp",
+                "ufw --force enable",
+                "ufw allow 8080/tcp", "8080",
+                "ufw allow 22/tcp && ufw --force enable"
+                        + " && sed -i 's/^COMMIT/-A ufw-nosuchchain -j ACCEPT\\nCOMMIT/' /etc/ufw/before.rules",
+                "ufw status; cat /etc/ufw/user.rules /etc/ufw/ufw.conf /etc/default/ufw",
+                "ufw disable >/dev/null; rm -rf /etc/ufw; cp -a /root/baseline-ufw /etc/ufw");
 
         private final String kind;
         private final String script;
@@ -473,6 +482,7 @@ class LockoutGuardIT {
         container.copyFileToContainer(Transferable.of(script("ssh-server.sh").getBytes(StandardCharsets.UTF_8), 0644), SCRIPT);
         awaitLogin(container, 22);
         shell(container, "mkdir -p /root/baseline && cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.d /root/baseline/");
+        shell(container, "if [ -d /etc/ufw ]; then cp -a /etc/ufw /root/baseline-ufw; fi");
         SERVERS.put(kind, container);
         return container;
     }
@@ -484,7 +494,7 @@ class LockoutGuardIT {
                 .withDockerfileFromBuilder(builder -> {
                     switch (kind) {
                         case ALPINE_OPENRC -> builder.from("alpine:3.20")
-                                .run("apk add --no-cache openssh-server openrc sudo nftables iptables")
+                                .run("apk add --no-cache openssh-server openrc sudo nftables iptables ip6tables ufw")
                                 .run("adduser -D -s /bin/sh ops" + sudo
                                         + " && sed -i 's/#rc_sys=\"\"/rc_sys=\"docker\"/' /etc/rc.conf"
                                         + " && sed -i '$a PasswordAuthentication yes' /etc/ssh/sshd_config")
@@ -496,7 +506,7 @@ class LockoutGuardIT {
                                 .cmd("/lib/systemd/systemd", "--system");
                         case UBUNTU_SOCKET -> builder.from("ubuntu:24.04")
                                 .run("apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y"
-                                        + " --no-install-recommends systemd systemd-sysv openssh-server sudo"
+                                        + " --no-install-recommends systemd systemd-sysv openssh-server sudo ufw iptables"
                                         + " && rm -rf /var/lib/apt/lists/*")
                                 .run("useradd -m -s /bin/sh ops" + sudo
                                         + " && systemctl disable ssh.service && systemctl enable ssh.socket")
